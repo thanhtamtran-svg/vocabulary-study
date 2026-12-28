@@ -144,13 +144,29 @@ async function main() {
   } else {
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf-8'));
     const mismatches = [];
-    for (const p of plan) {
+    // The manifest records which word each {idx}.png was drawn for, so when
+    // the vocab file has shifted since (words added/moved) the picture can
+    // still be attached to the right word: take the word from the manifest,
+    // not from the current index. Only refuse files the manifest doesn't
+    // know; drop (with a note) words that have since left the course.
+    const currentWords = new Set(words);
+    let remapped = 0, gone = 0;
+    for (let i = plan.length - 1; i >= 0; i--) {
+      const p = plan[i];
       const expected = manifest.images[String(p.idx)];
       if (expected === undefined) {
         mismatches.push(p.batch + '/' + p.idx + '.png: not in manifest');
       } else if (expected !== p.word) {
-        mismatches.push(p.batch + '/' + p.idx + '.png: manifest says "' + expected + '", vocab file now has "' + p.word + '"');
+        if (currentWords.has(expected)) { p.word = expected; remapped++; }
+        else {
+          console.log('  batch-' + p.batch + '/' + p.idx + '.png: "' + expected + '" is no longer in the course — skipping');
+          plan.splice(i, 1); gone++;
+        }
       }
+    }
+    if (remapped || gone) {
+      console.log('Vocab file shifted since this round was generated: ' + remapped +
+        ' files matched to their word via the manifest, ' + gone + ' skipped (word removed).');
     }
     if (mismatches.length) {
       console.error('\nINDEX DRIFT — refusing to upload. ' + mismatches.length + ' of ' + plan.length + ' files no longer');

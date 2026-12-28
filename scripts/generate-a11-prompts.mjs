@@ -21,7 +21,15 @@ const ROUND_ARG = process.argv.find(a => a.startsWith('--round='));
 const ROUND = ROUND_ARG ? ROUND_ARG.split('=')[1] : '2026-09';
 const PROMPT_ROOT = GEN_ROOT + '/a11-image-prompts-' + ROUND;
 const IMAGE_ROOT_NAME = 'a11-images-' + ROUND;
-const BATCH_SIZE = 8;
+const BATCH_ARG = process.argv.find(a => a.startsWith('--batch-size='));
+const BATCH_SIZE = BATCH_ARG ? parseInt(BATCH_ARG.split('=')[1], 10) : 8;
+
+// Scene descriptions for abstract words (weekday adverbs, pronouns, question
+// words…) that the generic per-type hint can't illustrate. Keyed by the exact
+// German entry; replaces the per-type hint when present.
+const HINTS = existsSync('scripts/a11-prompt-hints.json')
+  ? JSON.parse(readFileSync('scripts/a11-prompt-hints.json', 'utf-8'))
+  : {};
 
 // Skip word types that don't illustrate well. typeIdx: 0 Noun, 1 Verb,
 // 2 Adjective, 3 Grammar, 4 Phrase/Expression, 5 Foundational.
@@ -66,14 +74,20 @@ function styleHint(typeIdx) {
 }
 
 function buildPrompt(word) {
-  const hint = styleHint(word.typeIdx);
+  const hint = HINTS[word.german] || styleHint(word.typeIdx);
+  // Same house style as the generate-image edge function, plus two things the
+  // chat image tools need spelled out: the wide format (existing A1 images are
+  // landscape) and "just draw it" (otherwise they sometimes ask a question).
   const base =
     'Generate a simple cartoon illustration for the German word "' + word.german +
     '" (meaning: ' + word.english + '). ' +
-    'Style requirements: simple cartoon scene on a clean white background, ' +
-    'colorful comic style like an educational vocabulary flashcard, exaggerated ' +
-    'funny and memorable, the image should help a learner understand and ' +
-    'remember the word. ABSOLUTELY NO TEXT no labels no letters no words anywhere in the image.';
+    'Style requirements: simple cartoon scene on a clean pure white background, ' +
+    'colorful comic style like an educational vocabulary flashcard, bold clean ' +
+    'outlines and flat bright colors, exaggerated funny and memorable, one clear ' +
+    'idea — the image should help a learner understand and remember the word. ' +
+    'Wide landscape format (3:2). ' +
+    'ABSOLUTELY NO TEXT no labels no letters no words no numbers anywhere in the image. ' +
+    'Create the image right away without asking questions.';
   return hint ? base + ' ' + hint : base;
 }
 
@@ -148,6 +162,19 @@ const manifest = {
   images: Object.fromEntries(missingWithIdx.map(w => [w.globalIdx, w.german])),
 };
 writeFileSync(join(PROMPT_ROOT, 'manifest.json'), JSON.stringify(manifest, null, 1));
+
+// Machine-readable work list for a11-chatgpt-round.mjs (one entry per image,
+// in batch order) so an automated run never has to parse the batch-N.txt files.
+const queue = [];
+batches.forEach((items, b) => {
+  for (const item of items) {
+    queue.push({
+      idx: item.globalIdx, batch: b + 1, german: item.german, english: item.english,
+      type: TYPE_LABELS[item.typeIdx] || 'Word', prompt: buildPrompt(item),
+    });
+  }
+});
+writeFileSync(join(PROMPT_ROOT, 'queue.json'), JSON.stringify(queue, null, 1));
 
 console.log('Done. Prompt files written to:');
 console.log('  ' + PROMPT_ROOT);

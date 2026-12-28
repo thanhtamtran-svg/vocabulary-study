@@ -11,6 +11,23 @@ Các thay đổi nhỏ kiểu typo, comment, format không cần ghi.
 
 ---
 
+## 2026-12-28 — Rà soát hình: chỉ Schritte A1 còn thiếu; lịch làm hình bằng ChatGPT
+
+- **Rà soát:** German 1500 (hình từ + hình định nghĩa) và English đủ 100%.
+  Schritte A1 thiếu 404 hình; đã cứu 31 hình làm dở từ đợt tháng 9 (nằm
+  trên máy, chưa lên app) → còn thiếu **373**.
+- **Bộ prompt cho ChatGPT:** 373 prompt theo đúng tiêu chuẩn hình của app
+  (hoạt hình, nền trắng, không chữ, khổ ngang), chia 11 ngày × 35 hình. 49 từ
+  trừu tượng (*montags, euch, war, zum…*) — đợt trước phải bỏ — nay có mô tả
+  cảnh riêng. Xem [CHATGPT-IMAGES.md](CHATGPT-IMAGES.md).
+- **Lịch tự chạy 12h trưa mỗi ngày:** Claude mở ChatGPT trong Chrome, vẽ
+  tối đa 35 hình, thu nhỏ + đặt tên đúng, đưa lên app, ghi tiến độ; hết hình
+  thiếu thì tự tắt.
+- **Sửa lỗi gốc "hình mắc kẹt":** trước đây hễ thêm/chuyển từ trong khoá là
+  cả thư mục hình đã làm bị từ chối (tên file tính theo số thứ tự của từ).
+  Giờ công cụ đưa hình lên tra theo sổ ghi "file nào vẽ cho từ nào", nên
+  hình đã làm không bị bỏ phí nữa.
+
 ## 2026-11-09 — Khung ảnh: "Đang tìm ảnh…" khác với "Đang tạo ảnh…"
 
 - Lúc app chỉ đang tìm ảnh đã lưu, khung ảnh từng hiện "Đang tạo ảnh…"
