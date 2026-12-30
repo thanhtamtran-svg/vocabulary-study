@@ -51,6 +51,10 @@ lên web thật. Máy chủ và dữ liệu trên mạng **không đổi**.
   khung việc-cần-làm màu xanh navy với nút vàng, mỗi khóa một màu riêng
   (xanh navy / xanh lá / cam / tím), logo UniqueS lớn ở trang chọn khóa, bốn
   nút đánh giá có nền màu, con số ở Progress mỗi ô một màu.
+- **Màu thương hiệu UnIqueS:** toàn bộ màu lấy từ bộ nhận diện ("UnIqueS
+  Branding.pdf"): nền kem #F5EBDC, thanh trên #2E3033, xanh navy #324A84,
+  cam #D67635, vàng #E9B746, xanh xám #7E9470, xanh lục đậm của logo. Chữ nhỏ
+  dùng sắc đậm hơn của cùng màu để vẫn dễ đọc. Font chữ giữ nguyên.
 
 **Dữ liệu**
 

@@ -26,7 +26,7 @@ const CARDS = [
     storageKey: COURSES.a11.storageKey, unit: 'word', group: 'Lektion' },
   { tone: 'c-orange', id: 'german_patterns', name: 'H\u00F6ren & Sprechen A1', purpose: COURSES.patterns.desc, flag: 'de', icon: 'speak',
     storageKey: COURSES.patterns.storageKey, unit: 'sentence', group: 'situation' },
-  { tone: 'c-plum', id: 'english', name: 'IELTS Speaking', purpose: 'Express your ideas more naturally', flag: 'gb', icon: 'reply',
+  { tone: 'c-gold', id: 'english', name: 'IELTS Speaking', purpose: 'Express your ideas more naturally', flag: 'gb', icon: 'reply',
     storageKey: 'english_ielts', unit: 'phrase', group: 'topic' },
 ];
 
