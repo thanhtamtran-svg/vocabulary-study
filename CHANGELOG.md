@@ -11,7 +11,7 @@ Các thay đổi nhỏ kiểu typo, comment, format không cần ghi.
 
 ---
 
-## 2026-12-30 — Làm lại trải nghiệm học: kế hoạch hôm nay, thẻ học, tiến độ (nhánh `ux-overhaul-2026-12`, CHƯA phát hành)
+## 2026-12-30 — Làm lại trải nghiệm học: kế hoạch hôm nay, thẻ học, tiến độ (phát hành 2026-12-30, từ nhánh `ux-overhaul-2026-12`)
 
 Thay đổi lớn theo tài liệu rà soát UI/UX. Nằm trên nhánh riêng, chưa đưa
 lên web thật. Máy chủ và dữ liệu trên mạng **không đổi**.
@@ -72,7 +72,7 @@ lên web thật. Máy chủ và dữ liệu trên mạng **không đổi**.
 - Yêu thích, ghi chú, nhìn lại tuần, thời gian học, hình riêng: lưu trên máy
   và trong tệp sao lưu, **chưa** đồng bộ giữa các máy.
 
-**Quay lại bản cũ:** chưa phát hành nên chỉ cần không gộp nhánh. Nếu đã gộp:
+**Quay lại bản cũ** (bản chính trước đợt này là `b71e5d8`):
 hoàn tác lần gộp đó; bản cũ đọc được dữ liệu mới (nó bỏ qua trường lạ).
 
 ## 2026-12-28 — Rà soát hình: chỉ Schritte A1 còn thiếu; lịch làm hình bằng ChatGPT
