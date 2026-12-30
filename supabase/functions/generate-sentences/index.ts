@@ -2,6 +2,7 @@ import "@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkRateLimit } from "../_shared/rate-limit.ts";
 import { validateWord as validateWordShared } from "../_shared/validate-word.ts";
+import { AI_MODEL, AI_EFFORT, THINK_ROOM, firstText } from "../_shared/ai-model.ts";
 
 const ALLOWED_ORIGINS = [
   "https://thanhtamtran-svg.github.io",
@@ -245,8 +246,9 @@ Respond in this exact JSON format:
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          model: "claude-sonnet-4-5",
-          max_tokens: 8192,
+          model: AI_MODEL,
+          output_config: AI_EFFORT,
+          max_tokens: 8192 + THINK_ROOM,
           system: systemMsg,
           messages: [{ role: "user", content: prompt }],
         }),
@@ -260,7 +262,7 @@ Respond in this exact JSON format:
     }
 
     const aiData = await aiResponse.json();
-    const text = aiData.content?.[0]?.text || "";
+    const text = firstText(aiData) || "";
 
     let parsed: any;
     try {

@@ -55,6 +55,12 @@ lên web thật. Máy chủ và dữ liệu trên mạng **không đổi**.
   Branding.pdf"): nền kem #F5EBDC, thanh trên #2E3033, xanh navy #324A84,
   cam #D67635, vàng #E9B746, xanh xám #7E9470, xanh lục đậm của logo. Chữ nhỏ
   dùng sắc đậm hơn của cùng màu để vẫn dễ đọc. Font chữ giữ nguyên.
+- **Sửa lỗi "Could not load explanation" (ĐÃ triển khai lên máy chủ thật
+  2026-12-30):** mẫu AI cũ `claude-sonnet-4-5` không còn được phục vụ (dịch vụ
+  trả 404). Ba phần máy chủ explain-word, generate-ipa-def, generate-sentences
+  chuyển sang `claude-sonnet-5-6`; tên mẫu nằm một chỗ ở
+  `supabase/functions/_shared/ai-model.ts`. Khi dịch vụ AI từ chối, máy chủ
+  giờ ghi rõ mã lỗi để lần sau chẩn đoán nhanh.
 
 **Dữ liệu**
 

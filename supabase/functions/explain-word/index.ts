@@ -5,6 +5,7 @@ import { validateWord } from "../_shared/validate-word.ts";
 import { explainCacheKey } from "../_shared/explain-cache-key.ts";
 import { allowedWordType } from "../_shared/word-type.ts";
 import { dialogueTurnsOk } from "../_shared/dialogue-turns.ts";
+import { AI_MODEL, AI_EFFORT, THINK_ROOM, firstText } from "../_shared/ai-model.ts";
 
 
 
@@ -393,8 +394,9 @@ STRICT RULES:
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          model: "claude-sonnet-4-5",
-          max_tokens: maxTokens,
+          model: AI_MODEL,
+          output_config: AI_EFFORT,
+          max_tokens: maxTokens + THINK_ROOM,
           system: systemMsg,
           messages: [{ role: "user", content: prompt }],
         }),
@@ -410,14 +412,28 @@ STRICT RULES:
     }
 
     if (!response.ok) {
+      // Say WHY upstream refused (status + error type only, never the key or
+      // the prompt), so a dead model / empty credit / bad key can be told
+      // apart without opening the dashboard logs.
+      let upstreamType = "";
+      try { upstreamType = String((await response.json())?.error?.type || "").slice(0, 60); } catch (_) { /* not JSON */ }
+      console.error("explain-word upstream", response.status, upstreamType);
       return new Response(
-        JSON.stringify({ error: "Failed to generate explanation. Please try again." }),
+        JSON.stringify({ error: "Failed to generate explanation. Please try again.", upstream: response.status, upstreamType }),
         { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
     const data = await response.json();
-    let text = data.content?.[0]?.text || "No explanation available.";
+    let text = firstText(data);
+    if (!text) {
+      // Nothing usable came back (cut off, or declined). Never cache that.
+      console.error("explain-word empty reply", String(data?.stop_reason || "").slice(0, 40));
+      return new Response(
+        JSON.stringify({ error: "Failed to generate explanation. Please try again." }),
+        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     // Exam tutor: the shared cache must only hold well-formed dialogues.
     // One regeneration if A/B turns don't alternate; still bad -> show, don't cache.
@@ -425,7 +441,7 @@ STRICT RULES:
     if (isExam && !dialogueTurnsOk(text)) {
       const again = await callAnthropic();
       if (again.ok) {
-        const t = (await again.json()).content?.[0]?.text;
+        const t = firstText(await again.json());
         if (t) text = t;
       }
       cacheable = dialogueTurnsOk(text);
