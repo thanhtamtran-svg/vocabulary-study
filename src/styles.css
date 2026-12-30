@@ -682,3 +682,30 @@ html[data-theme="dark"] .btn-primary{background:var(--brand);box-shadow:none}
 .fc-pic img{height:auto;max-height:240px}
 .fc-pic.empty{aspect-ratio:3/2}
 .seg-toggle button{min-width:48px}
+
+/* ===== STREAK CARD (first thing on Today) ===== */
+@keyframes flameFlicker{0%,100%{transform:scale(1) rotate(-2deg)}35%{transform:scale(1.1) rotate(3deg)}65%{transform:scale(.96) rotate(-3deg)}}
+@keyframes dotPop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.12);opacity:1}100%{transform:scale(1)}}
+@keyframes todayRing{0%{box-shadow:0 0 0 0 rgba(214,118,53,.45)}70%,100%{box-shadow:0 0 0 10px rgba(214,118,53,0)}}
+@keyframes linkGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.streak-card{position:relative;overflow:hidden;background:linear-gradient(135deg,var(--warning-bg),var(--card) 62%);border:1px solid var(--card-border);border-radius:var(--r-lg);padding:16px 18px 12px;margin:14px 0;box-shadow:var(--shadow)}
+.streak-head{display:flex;align-items:center;gap:14px}
+.streak-flame{flex:none;width:52px;height:52px;border-radius:18px;display:flex;align-items:center;justify-content:center;background:var(--subtle-bg);color:var(--text-muted)}
+.streak-flame svg{width:26px;height:26px}
+.streak-card.on .streak-flame{background:linear-gradient(135deg,var(--c-orange-a),var(--c-gold-a));color:#fff;box-shadow:0 6px 16px rgba(214,118,53,.35)}
+.streak-card.on .streak-flame svg{animation:flameFlicker 2.2s ease-in-out infinite;transform-origin:50% 85%}
+.streak-title{font-family:'Montserrat',sans-serif;font-weight:700;font-size:20px;line-height:1.2;color:var(--text)}
+.streak-num{font-size:30px;margin-right:6px;color:var(--accent)}
+.streak-msg{font-size:15px;color:var(--text);margin-top:2px}
+.streak-scope{font-size:13px;color:var(--text-muted);margin:6px 0 0;text-align:center}
+.streak-card .week-strip{margin:14px 0 0}
+.streak-card{--dot:38px}
+@media (max-width:400px){.streak-card{--dot:30px;padding:14px 12px 10px}.streak-card .week-dot svg{width:14px;height:14px}}
+.streak-card .week-day{position:relative;min-width:0}
+.streak-card .week-dot{width:var(--dot);height:var(--dot)}
+.streak-card .week-day.is-today>span{color:var(--text);font-weight:800}
+.streak-card .week-dot{position:relative;z-index:1}
+.streak-card .week-dot.studied{animation:dotPop .45s cubic-bezier(.3,1.4,.5,1) both;animation-delay:calc(var(--i,0)*70ms)}
+.streak-card .week-dot.today:not(.studied){animation:todayRing 1.8s ease-out infinite}
+.streak-card .week-dot.today.studied{box-shadow:0 0 0 4px var(--warning-bg),0 0 0 6px var(--gold)}
+.streak-card .week-day.linked::before{content:"";position:absolute;left:-50%;width:100%;bottom:calc(var(--dot)/2 - 2px);height:4px;border-radius:2px;background:linear-gradient(90deg,var(--c-green-a),var(--c-green-b));transform-origin:left;animation:linkGrow .4s ease-out both;animation-delay:calc(var(--i,0)*70ms)}

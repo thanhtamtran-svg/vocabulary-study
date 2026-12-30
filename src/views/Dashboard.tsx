@@ -125,6 +125,11 @@ export default React.memo(function Dashboard({
     : dailyStreak.status === 'danger' ? 'One more missed day ends this streak.'
     : dailyStreak.status === 'lost' ? 'A new streak starts with your next session.'
     : dailyStreak.status === 'rest' ? 'Rest day: your streak is safe.' : '';
+  // One line under the streak title. Only says what the numbers already show.
+  var streakLine = streakMsg ? streakMsg
+    : dailyStreak.studiedToday ? 'Today is done. Come back tomorrow to make it ' + (dailyStreak.count + 1) + '.'
+    : dailyStreak.count > 0 ? 'Study today to make it ' + (dailyStreak.count + 1) + '.'
+    : 'One lesson today lights up the first day.';
 
   return (
     <div className="app">
@@ -134,6 +139,34 @@ export default React.memo(function Dashboard({
         <p className="eyebrow">{course.title}</p>
         <h1>{"Today's plan"}</h1>
         <p className="muted">{formatDay(today)}</p>
+
+        <section className={'streak-card' + (dailyStreak.count > 0 ? ' on' : '') + (dailyStreak.studiedToday ? ' done' : '')} aria-label="Streak">
+          <div className="streak-head">
+            <span className="streak-flame" aria-hidden="true"><Icon name="flame" /></span>
+            <div>
+              <div className="streak-title">
+                {dailyStreak.count > 0
+                  ? <><span className="streak-num">{dailyStreak.count}</span>{(dailyStreak.count === 1 ? ' day' : ' days') + ' in a row'}</>
+                  : 'Start your streak today'}
+              </div>
+              <div className="streak-msg">{streakLine}</div>
+            </div>
+          </div>
+          <div className="week-strip" role="list" aria-label="This week">
+            {weekDays.map(function(wd, i) {
+              var state = wd.studied ? 'studied' : wd.isRest ? 'rest day' : wd.isToday ? 'today, not yet' : wd.beforeStart || !wd.isPast ? '' : 'no study';
+              var linked = wd.studied && i > 0 && weekDays[i - 1].studied;
+              return <div className={'week-day' + (wd.isToday ? ' is-today' : '') + (linked ? ' linked' : '')} role="listitem" key={i}
+                aria-label={wd.name + (state ? ': ' + state : '')} style={{'--i': i} as any}>
+                <span aria-hidden="true">{wd.name.slice(0, 2)}</span>
+                <div className={'week-dot' + (wd.studied ? ' studied' : '') + (wd.isToday ? ' today' : '') + (wd.isRest && !wd.studied ? ' rest' : '')} aria-hidden="true">
+                  {wd.studied ? <Icon name="check" /> : wd.isRest ? <Icon name="moon" /> : null}
+                </div>
+              </div>;
+            })}
+          </div>
+          <p className="streak-scope">{course.streakScope + '. Rest days do not break it.'}</p>
+        </section>
 
         <section className={'today-hero' + (hero.primary ? '' : ' tone-done')} aria-label="Recommended next step">
           <p className="eyebrow">{hero.eyebrow}</p>
@@ -271,30 +304,6 @@ export default React.memo(function Dashboard({
               </div>
             </details>}
         </section> : null}
-
-        <section className="card" aria-label="Streak">
-          <div className="row between wrap">
-            <div className="row">
-              <span className="plan-mark" style={dailyStreak.count > 0 ? {background:'var(--warning-bg)',color:'var(--warning-text)'} : undefined}><Icon name="flame" /></span>
-              <div>
-                <div style={{fontWeight:700,fontSize:'18px'}}>{plural(dailyStreak.count, 'day') + ' in a row'}</div>
-                <div className="small muted">{course.streakScope + '. Rest days do not break it.'}</div>
-              </div>
-            </div>
-          </div>
-          {streakMsg ? <p className="small" style={{marginTop:'8px'}}>{streakMsg}</p> : null}
-          <div className="week-strip" role="list" aria-label="This week">
-            {weekDays.map(function(wd, i) {
-              var state = wd.studied ? 'studied' : wd.isRest ? 'rest day' : wd.isToday ? 'today, not yet' : wd.beforeStart || !wd.isPast ? '' : 'no study';
-              return <div className="week-day" role="listitem" key={i} aria-label={wd.name + (state ? ': ' + state : '')}>
-                <span aria-hidden="true">{wd.name.slice(0, 2)}</span>
-                <div className={'week-dot' + (wd.studied ? ' studied' : '') + (wd.isToday ? ' today' : '') + (wd.isRest && !wd.studied ? ' rest' : '')} aria-hidden="true">
-                  {wd.studied ? <Icon name="check" /> : wd.isRest ? <Icon name="moon" /> : null}
-                </div>
-              </div>;
-            })}
-          </div>
-        </section>
 
         {reflectWeek ? <div className="notice info">
           <Icon name="pencil" />

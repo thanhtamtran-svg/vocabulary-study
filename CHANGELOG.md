@@ -11,6 +11,19 @@ Các thay đổi nhỏ kiểu typo, comment, format không cần ghi.
 
 ---
 
+## 2026-12-30 — Ô chuỗi ngày học lên đầu trang Today, sinh động hơn (nhánh `streak-card-first`, CHƯA phát hành)
+
+- Ô "days in a row" là thứ đầu tiên trên trang Today, ngay dưới ngày tháng.
+- Con số chuỗi ngày to và có màu; biểu tượng ngọn lửa sáng màu cam-vàng và
+  lay nhẹ khi đang có chuỗi; các ngày đã học nối với nhau bằng một vạch xanh;
+  ô của hôm nay có vòng sáng nhấp nháy nhẹ khi chưa học và viền vàng khi đã
+  học.
+- Thêm một dòng lời nhắn theo đúng số liệu ("Study today to make it 4.",
+  "Today is done. Come back tomorrow to make it 4."). Chưa học ngày nào thì
+  ghi "Start your streak today" thay cho "0 days in a row".
+- Người bật "giảm chuyển động" trên máy sẽ không thấy hiệu ứng động. Cách
+  tính chuỗi ngày không đổi.
+
 ## 2026-12-30 — Rà soát vòng 2: lịch ôn đúng lời hứa, Continue một lần bấm, ứng dụng độc lập (phát hành 2026-12-30, từ nhánh `review-round-2`)
 
 Làm theo tài liệu "Review Round 2". Đường lui nếu cần: bản trước vòng này là
