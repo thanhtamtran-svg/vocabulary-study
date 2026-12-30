@@ -11,7 +11,7 @@ Các thay đổi nhỏ kiểu typo, comment, format không cần ghi.
 
 ---
 
-## 2026-12-30 — Ô chuỗi ngày học lên đầu trang Today, sinh động hơn (nhánh `streak-card-first`, CHƯA phát hành)
+## 2026-12-30 — Ô chuỗi ngày học lên đầu trang Today, sinh động hơn (phát hành 2026-12-30, từ nhánh `streak-card-first`)
 
 - Ô "days in a row" là thứ đầu tiên trên trang Today, ngay dưới ngày tháng.
 - Con số chuỗi ngày to và có màu; biểu tượng ngọn lửa sáng màu cam-vàng và
