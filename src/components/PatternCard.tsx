@@ -1,15 +1,21 @@
-import React, { useEffect, useRef } from 'react';
-import { speakPattern } from '../lib/speech';
+import React, { useEffect, useRef, useState } from 'react';
+import { speakPattern, stopSpeaking } from '../lib/speech';
+import Icon from './Icon';
 
 // Flashcard for the Hören & Sprechen A1 sentence-pattern course.
 //
-// en-de (default, production practice — Pimsleur "anticipation"):
-//   front = English situation cue + "check by ear" buttons that play the
-//   German WITHOUT flipping, so the learner says it aloud, compares by ear,
-//   and only then flips for the text. No autoplay on the front.
-// de-en (recognition / listening day): front = German (autoplays in App),
-//   back = meaning.
-// Listen-only announcements are always de-en.
+// Three ways to practise the same sentence (the learner picks one):
+//   speak   (default) front = English situation; say it in German, check by
+//           ear without flipping, then reveal the text. No autoplay.
+//   listen  the German plays first with its text hidden; the learner works
+//           out the meaning, may reveal the text, then flips.
+//   respond for two-turn exchanges: the first turn plays, the learner answers
+//           aloud, then reveals a model reply. Single sentences fall back to
+//           speak.
+// Listen-only announcements are always listen. Nothing here records or
+// scores the learner's voice: the microphone is never used.
+// Only the visible face is in the page, so a screen reader cannot read the
+// answer before it is revealed.
 //
 // Notes (grammar trap, swap-ins, everyday wording, tracks) live under the
 // card in PatternNotes so the fixed-height card never overflows.
@@ -41,21 +47,36 @@ function Lines({ text, keyPrefix }) {
   })}</>;
 }
 
-function AudioButtons({ text, onFront }) {
+// What the app plays by itself when a card appears ('' = stay silent).
+export function effectiveMode(word, mode) {
+  var meta = (word && word.meta) || {};
+  if (meta.exam) return 'exam';
+  if (meta.listenOnly) return 'listen';
+  if (mode === 'respond') return meta.turns && meta.turns.length >= 2 ? 'respond' : 'speak';
+  return mode === 'listen' ? 'listen' : 'speak';
+}
+export function respondPrompt(word, mode) {
+  var meta = (word && word.meta) || {};
+  var m = effectiveMode(word, mode);
+  if (m === 'listen') return meta.pattern || word.german;
+  if (m === 'respond') return meta.turns[0];
+  return '';
+}
+
+function AudioButtons({ text, primary, slow, times }: { text: string; primary: string; slow?: boolean; times?: boolean }) {
   var cancelRef = useRef(null);
+  function stop() { if (cancelRef.current) cancelRef.current(); cancelRef.current = null; stopSpeaking(); }
   useEffect(function() { return function() { if (cancelRef.current) cancelRef.current(); }; }, [text]);
-  function play(e, opts) {
-    e.stopPropagation();
-    if (cancelRef.current) cancelRef.current();
-    cancelRef.current = speakPattern(text, opts);
-  }
-  return <div className="pattern-audio" onClick={function(e) { e.stopPropagation(); }}>
-    <button type="button" className="pattern-audio-btn" aria-label="Play the German sentence"
-      onClick={function(e) { play(e, {}); }}>{'🔊'}{onFront ? ' Check by ear' : ' Play'}</button>
-    <button type="button" className="pattern-audio-btn" aria-label="Play slowly"
-      onClick={function(e) { play(e, { slow: true }); }}>{'🐢 Slow'}</button>
-    {!onFront ? <button type="button" className="pattern-audio-btn" aria-label="Play three times with pauses, to shadow along"
-      onClick={function(e) { play(e, { times: 3 }); }}>{'🔁 ×3'}</button> : null}
+  function play(opts) { stop(); cancelRef.current = speakPattern(text, opts); }
+  return <div className="pattern-audio">
+    <button type="button" className="pattern-audio-btn" onClick={function() { play({}); }}>
+      <Icon name="volume" />{primary}</button>
+    {slow !== false ? <button type="button" className="pattern-audio-btn" aria-label="Play slowly"
+      onClick={function() { play({ slow: true }); }}>Slow</button> : null}
+    {times ? <button type="button" className="pattern-audio-btn" aria-label="Play three times with pauses, to repeat along"
+      onClick={function() { play({ times: 3 }); }}><Icon name="repeat" />{'3 times'}</button> : null}
+    <button type="button" className="pattern-audio-btn quiet" aria-label="Stop the audio" onClick={stop}>
+      <Icon name="stop" />Stop</button>
   </div>;
 }
 
@@ -83,79 +104,93 @@ function ExamCard({ exam }) {
   </div>;
 }
 
-export default React.memo(function PatternCard({ word, flipped, onFlip, direction }) {
+export default React.memo(function PatternCard({ word, flipped, onFlip, mode, turnKey }:
+  { word: any; flipped: boolean; onFlip: () => void; mode: string; turnKey?: any }) {
   var meta = word.meta || {};
-  // Exam cards always start from the card: showing the German first gives the answer away.
-  var enFirst = !!meta.exam || (direction !== 'de-en' && !meta.listenOnly);
+  var m = effectiveMode(word, mode);
   var pattern = meta.pattern || word.german;
   var formal = meta.formal ? FORMAL_LABEL[meta.formal] : null;
+  var meaning = String(meta.cue || word.english).replace(/[[\]]/g, '');
+  // Listen mode: the German text stays hidden until the learner asks for it.
+  var [textShown, setTextShown] = useState(false);
+  useEffect(function() { setTextShown(false); }, [word.german, turnKey]);
 
-  function flip() {
-    // Revealing the German side in production mode: play it once.
-    if (enFirst && !flipped) speakPattern(pattern);
+  function reveal() {
+    // Showing the German side for the first time in a speaking mode: play it once.
+    if (!flipped && (m === 'speak' || m === 'exam')) speakPattern(pattern);
+    if (!flipped && m === 'respond') speakPattern(meta.turns.slice(1).join(' '));
     onFlip();
-  }
-  function handleKeyDown(e) {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); }
   }
 
   var chips = <div className="pattern-chips">
     <span className={'tag ' + word.typeClass}>{word.type}</span>
     {formal ? <span className="pattern-chip">{formal}</span> : null}
+    <span className="chip plain">{word.cat}</span>
   </div>;
 
-  // Answer side: sentence, its meaning right under it, then the audio row —
-  // the buttons must not split the German from what it means.
-  var germanFace = <>
-    {chips}
-    <div className="pattern-german"><Lines text={pattern} keyPrefix="g" /></div>
-    <div className="pattern-meaning">{String(meta.cue || word.english).replace(/[[\]]/g, '')}</div>
-    <AudioButtons text={pattern} onFront={false} />
-  </>;
+  var flipLabel = flipped ? 'Hide the answer'
+    : m === 'listen' ? 'Show the meaning' : m === 'respond' ? 'Show a model reply' : 'Show the German';
+
+  var front;
+  if (m === 'exam') {
+    front = <>
+      <div className="exam-sheet">
+        <div className="exam-sheet-teil">{'Teil ' + meta.exam.teil}</div>
+        <div lang="de">{EXAM_SHEET[meta.exam.teil].title}</div>
+        <div className="exam-sheet-task" lang="de">{EXAM_SHEET[meta.exam.teil].task}</div>
+        <div className="pattern-prompt" style={{marginTop:'8px'}}>{EXAM_TASK[meta.exam.teil]}</div>
+      </div>
+      <ExamCard exam={meta.exam} />
+    </>;
+  } else if (m === 'listen') {
+    front = <>
+      <div className="pattern-prompt">Listen. What does it mean?</div>
+      <AudioButtons text={pattern} primary="Play" times={true} />
+      {textShown
+        ? <div className="pattern-german" lang="de"><Lines text={pattern} keyPrefix="f" /></div>
+        : <button type="button" className="linkish" onClick={function() { setTextShown(true); }}>
+            <Icon name="eye" />Show the German text</button>}
+    </>;
+  } else if (m === 'respond') {
+    front = <>
+      <div className="pattern-prompt">Listen, then answer out loud</div>
+      <div className="pattern-cue">{meaning.split(/\s+—\s+/)[0]}</div>
+      <AudioButtons text={meta.turns[0]} primary="Play the question" />
+      {textShown
+        ? <div className="pattern-german small" lang="de">{renderSlots(meta.turns[0], 'q')}</div>
+        : <button type="button" className="linkish" onClick={function() { setTextShown(true); }}>
+            <Icon name="eye" />Show the question text</button>}
+    </>;
+  } else {
+    front = <>
+      <div className="pattern-prompt">Say it in German, then check</div>
+      <div className="pattern-cue"><Lines text={meta.cue || word.english} keyPrefix="c" /></div>
+      <AudioButtons text={pattern} primary="Check by ear" />
+    </>;
+  }
+
+  var back = <div aria-live="polite">
+    {m === 'listen' ? <>
+      <div className="pattern-meaning big">{meaning}</div>
+      <div className="pattern-german small" lang="de"><Lines text={pattern} keyPrefix="b" /></div>
+    </> : <>
+      <div className="pattern-german" lang="de"><Lines text={pattern} keyPrefix="g" /></div>
+      <div className="pattern-meaning">{meaning}</div>
+    </>}
+    <AudioButtons text={pattern} primary="Play" times={true} />
+    {m === 'respond' ? <p className="small muted center" style={{marginTop:'8px'}}>
+      This is one model reply. Any answer that fits is fine.</p> : null}
+  </div>;
 
   return (
-    <div className="flashcard-container"
-      tabIndex={0}
-      role="button"
-      aria-label={(meta.exam ? 'Exam card: ' + meta.exam.card + '. ' + EXAM_TASK[meta.exam.teil]
-        : enFirst ? 'Say in German: ' + word.english : 'Pattern: ' + word.german) +
-        '. ' + (flipped ? 'Showing answer.' : 'Press Enter or Space to flip.')}
-      onClick={flip}
-      onKeyDown={handleKeyDown}>
-      <div className={'flashcard pattern-card' + (flipped ? ' flipped' : '')}>
-        <div className={'flashcard-face flashcard-front' + (meta.exam ? ' exam-front' : '')}>
-          {meta.exam ? <>
-            <div className="exam-sheet">
-              <div className="exam-sheet-teil">{'Teil ' + meta.exam.teil}</div>
-              <div>{EXAM_SHEET[meta.exam.teil].title}</div>
-              <div className="exam-sheet-task">{EXAM_SHEET[meta.exam.teil].task}</div>
-            </div>
-            <ExamCard exam={meta.exam} />
-          </> : enFirst ? <>
-            <div className="pattern-prompt">Say it in German, then check</div>
-            <div className="pattern-chips">
-              {formal ? <span className="pattern-chip on-brand">{formal}</span> : null}
-            </div>
-            <div className="pattern-cue"><Lines text={meta.cue || word.english} keyPrefix="c" /></div>
-            <AudioButtons text={pattern} onFront={true} />
-            <div className="flashcard-meta">{word.cat}</div>
-            <div style={{marginTop:'6px',fontSize:'11px',opacity:0.6}}>Say it out loud · tap to see it</div>
-          </> : <>
-            <div className="pattern-german on-brand"><Lines text={pattern} keyPrefix="f" /></div>
-            <AudioButtons text={pattern} onFront={false} />
-            {formal ? <span className="pattern-chip on-brand">{formal}</span> : null}
-            <div className="flashcard-meta">{word.cat}</div>
-            <div style={{marginTop:'6px',fontSize:'11px',opacity:0.6}}>Tap to see the meaning</div>
-          </>}
-        </div>
-        <div className="flashcard-face flashcard-back pattern-back">
-          {enFirst ? germanFace : <>
-            {chips}
-            <div className="pattern-meaning big">{word.english}</div>
-            <div className="pattern-german small"><Lines text={pattern} keyPrefix="b" /></div>
-            <AudioButtons text={pattern} onFront={false} />
-          </>}
-        </div>
+    <div className={'fc pattern-card' + (flipped ? ' turn' : '')} key={flipped ? 'b' : 'f'}>
+      <div className="fc-top">{chips}</div>
+      <div className="pattern-face">{flipped ? back : front}</div>
+      <div className="pattern-reveal">
+        <button type="button" className={'btn ' + (flipped ? 'btn-ghost btn-sm' : 'btn-primary')} data-flip="1"
+          aria-expanded={flipped} onClick={reveal}>
+          {flipLabel}
+        </button>
       </div>
     </div>
   );
@@ -173,28 +208,28 @@ export function PatternNotes({ word }) {
   if (meta.exam) src.push('Goethe A1 Sprechen Teil ' + meta.exam.teil + ' practice');
   return <div className="pattern-notes">
     {meta.exam ? <div className="pattern-note">
-      <strong>{'🎓 Exam tip: '}</strong>{meta.exam.teil === 2
+      <strong>{'Exam tip: '}</strong>{meta.exam.teil === 2
         ? 'your question must use the word on the card (the word alone does not count). Any correct question is fine — this is one model.'
         : 'make a real request (Können Sie / Kannst du … bitte …? or Geben Sie mir bitte …), not just the word. Your partner may say yes or no — both count.'}
     </div> : null}
     {swaps.length ?<div className="pattern-note">
-      <strong>{'🔄 Swap in your own words: '}</strong>
+      <strong>{'Swap in your own words: '}</strong>
       {swaps.map(function(s, i) {
         return <span key={i}>{i > 0 ? ' · ' : ''}<span className="pattern-slot">{s.value}</span>
           {' → ' + s.alts.slice(0, 3).join(', ')}</span>;
       })}
     </div> : emptySlot ? <div className="pattern-note">
-      <strong>{'🔄 Swap in your own words: '}</strong>{'fill the … with something true for you, and say it aloud.'}
+      <strong>{'Swap in your own words: '}</strong>{'fill the … with something true for you, and say it aloud.'}
     </div> : null}
     {meta.alts && meta.alts.length ? <div className="pattern-note">
       <strong>{'Also: '}</strong>{meta.alts.join(' / ')}
     </div> : null}
     {meta.also ? <div className="pattern-note">
-      <strong>{'🗣️ In daily life: '}</strong>{meta.also.text}
+      <strong>{'In daily life: '}</strong>{meta.also.text}
       {meta.also.note ? <span className="pattern-note-faint">{' — ' + meta.also.note}</span> : null}
     </div> : null}
     {meta.note ? <div className="pattern-note">
-      <strong>{'📐 Grammar: '}</strong>{meta.note.rule}
+      <strong>{'Grammar: '}</strong>{meta.note.rule}
       {meta.note.example ? <span className="pattern-note-faint">{' — e.g. ' + meta.note.example}</span> : null}
     </div> : null}
     {src.length ? <div className="pattern-source">{src.join(' · ')}</div> : null}

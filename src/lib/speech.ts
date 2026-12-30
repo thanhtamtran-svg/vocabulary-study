@@ -141,6 +141,14 @@ function speak(text, lang, opts?) {
   }, opts);
 }
 
+// Stop whatever is playing (card changed, session left, "Stop" pressed).
+// Bumping playToken also cancels any pending repeat of speakPattern.
+export function stopSpeaking() {
+  playToken++;
+  try { if (sharedAudio) { sharedAudio.onended = null; sharedAudio.pause(); } } catch (e) {}
+  try { if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+}
+
 export function cleanGermanForSpeech(text) {
   return text.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
 }

@@ -28,8 +28,8 @@ describe('course config — pinned keys for existing courses', () => {
     expect(c.images && c.wordExtras && c.ipa && c.genderDot).toBe(true);
     expect(c.engine).toBe('word');
     expect(c.directionToggle).toBe(false);
-    expect(c.title).toBe('German 1500');
-    expect(c.desc).toBe('Master 1500 words with science-based spaced repetition');
+    expect(c.title).toBe('German Vocabulary');
+    expect(c.desc).toBe('Build vocabulary from A1 to B1');
   });
 
   it('Schritte A1 keeps its storage and sync keys', () => {
@@ -52,7 +52,7 @@ describe('course config — pinned keys for existing courses', () => {
     expect(c.engine).toBe('word');
     expect(c.directionToggle).toBe(false);
     expect(c.title).toBe('Schritte A1');
-    expect(c.desc).toBe('Master the Schritte Plus Neu A1 textbook vocabulary with science-based spaced repetition');
+    expect(c.desc).toBe('Follow your textbook, lesson by lesson');
   });
 });
 

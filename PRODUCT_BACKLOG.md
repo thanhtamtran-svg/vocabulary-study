@@ -25,6 +25,23 @@ Bạn (PM) quyết priority, mình (Claude) đề xuất estimate + trade-off.
 
 ## ⭐ High
 
+### B-036: Nghiệm thu và phát hành bản làm lại trải nghiệm học (nhánh `ux-overhaul-2026-12`)
+
+**Vì sao:** toàn bộ thay đổi 2026-12-30 (xem CHANGELOG) đang nằm trên nhánh
+riêng, chưa lên web thật.
+
+**Việc cần làm:** PM chạy kịch bản nghiệm thu 5–10 phút trên máy tính và điện
+thoại → nếu ổn, gộp nhánh vào `main` (web tự cập nhật). Trước khi gộp: xuất
+một tệp sao lưu từ web hiện tại cho từng khóa đang học.
+
+### B-037: Kiểm tra German Vocabulary và IELTS Speaking trên trình duyệt thật
+
+**Vì sao:** hai khóa này có mật khẩu nên Claude chỉ kiểm tra được bằng test tự
+động (dựng thử màn hình đầu với dữ liệu thật), chưa bấm thử trên trình duyệt.
+
+**Việc cần làm:** PM đăng nhập, học thử một buổi + ôn + mở Progress/Browse ở
+mỗi khóa trước khi phát hành.
+
 ### B-014: Retry trên lỗi network thay vì exit cả batch upload
 
 **Effort:** S · **Tier:** 1
@@ -60,6 +77,22 @@ English đã phủ ảnh 100%. Chỉ khoá **Schritte A1 còn thiếu 247/1443 t
 ---
 
 ## 💡 Medium
+
+### B-038: Đồng bộ ghi chú, yêu thích, nhịp học, nhìn lại tuần giữa các máy
+
+**Vì sao:** các dữ liệu mới này hiện chỉ lưu trên từng máy và trong tệp sao
+lưu. Muốn đồng bộ phải đổi phần máy chủ (cần PM đồng ý và triển khai tay).
+
+### B-039: Kết nối thật với Unis World
+
+**Vì sao:** Unis World chưa có đường nhận dữ liệu, nên app chỉ xuất tệp
+(định dạng có số phiên bản, gửi hai lần không cộng trùng). Khi Unis World có
+đường nhận: nối trực tiếp, kèm màn hình xin đồng ý trước khi gửi.
+
+### B-040: Kiểm tra với trình đọc màn hình thật (NVDA / VoiceOver)
+
+**Vì sao:** đã sửa cấu trúc để không lộ đáp án và có nhãn cho mọi nút, nhưng
+mới kiểm tra bằng cây trợ năng của trình duyệt, chưa nghe bằng trình đọc thật.
 
 ### B-025: Thay dòng "Elaboration" trên mặt sau thẻ bằng thứ có giá trị thật
 

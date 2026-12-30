@@ -58,10 +58,10 @@ export const COURSES: Record<CourseVariant, CourseConfig> = {
     directionToggle: false,
     directionKey: null,
     exportPrefix: 'german_progress_',
-    title: 'German 1500',
+    title: 'German Vocabulary',
     itemLabel: 'word',
-    groupLabel: 'Lektion',
-    desc: 'Master 1500 words with science-based spaced repetition',
+    groupLabel: 'topic',
+    desc: 'Build vocabulary from A1 to B1',
   },
   a11: {
     storageKey: 'schritte_a11',
@@ -87,7 +87,7 @@ export const COURSES: Record<CourseVariant, CourseConfig> = {
     title: 'Schritte A1',
     itemLabel: 'word',
     groupLabel: 'Lektion',
-    desc: 'Master the Schritte Plus Neu A1 textbook vocabulary with science-based spaced repetition',
+    desc: 'Follow your textbook, lesson by lesson',
   },
   patterns: {
     storageKey: 'patterns_a1',
@@ -110,9 +110,9 @@ export const COURSES: Record<CourseVariant, CourseConfig> = {
     directionKey: 'patterns_a1_direction',
     exportPrefix: 'patterns_progress_',
     title: 'Hören & Sprechen A1',
-    itemLabel: 'pattern',
+    itemLabel: 'sentence',
     groupLabel: 'situation',
-    desc: 'Speak and understand everyday A1 sentence patterns with science-based spaced repetition',
+    desc: 'Practice everyday conversations',
   },
 };
 

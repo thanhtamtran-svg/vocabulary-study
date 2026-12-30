@@ -19,7 +19,10 @@ import { dateKey, parseDate } from './dates';
 //   | rest (Sunday, not studied yet today).
 // - realMissed is returned so the UI can show concrete numbers
 //   ("2 days missed") instead of vague nudges.
-export function computeDailyStreak(studyDates, today) {
+export function computeDailyStreak(studyDates, today, restDays?: number[]) {
+  // Rest days default to Sunday (the rule every existing streak was built on).
+  var rest = restDays ? restDays : [0];
+  var isRest = function(d) { return rest.indexOf(d.getDay()) !== -1; };
   if (!studyDates || !studyDates.length) {
     return { count: 0, status: 'none', frozenDays: 0, studiedToday: false, realMissed: 0 };
   }
@@ -29,7 +32,7 @@ export function computeDailyStreak(studyDates, today) {
   var sorted = studyDates.slice().sort().reverse(); // most recent first
   var todayStr = dateKey(checkDate);
   var studiedToday = sorted[0] === todayStr;
-  var isRestDay = checkDate.getDay() === 0; // Sunday = rest day
+  var isRestDay = isRest(checkDate);
 
   var lastStudy = parseDate(sorted[0]);
   var dateSet = new Set(sorted);
@@ -41,7 +44,7 @@ export function computeDailyStreak(studyDates, today) {
     d.setDate(d.getDate() - 1); // start from yesterday
     while (d >= lastStudy) {
       var dk = dateKey(d);
-      if (!dateSet.has(dk) && d.getDay() !== 0) { // not studied and not Sunday
+      if (!dateSet.has(dk) && !isRest(d)) { // not studied and not a rest day
         realMissed++;
       }
       if (dateSet.has(dk)) break; // found last study day
@@ -58,7 +61,7 @@ export function computeDailyStreak(studyDates, today) {
 
   while (true) {
     var dk2 = dateKey(d2);
-    var isSunday = d2.getDay() === 0;
+    var isSunday = isRest(d2);
     if (dateSet.has(dk2)) {
       count++;
       consecutiveMissed = 0;

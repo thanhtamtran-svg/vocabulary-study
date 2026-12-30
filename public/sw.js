@@ -1,6 +1,6 @@
 // Service Worker for Push Notifications + Offline Caching
 
-var CACHE_NAME = 'vocab-study-v13';
+var CACHE_NAME = 'vocab-study-v14';
 var STATIC_ASSETS = [
   './',
   './manifest.json',

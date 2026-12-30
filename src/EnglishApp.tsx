@@ -8,6 +8,8 @@ import {
 } from './lib/english-constants';
 import { dateKey, parseDate, formatDate, addDays, getStudyDay, todayDate } from './lib/dates';
 import { speakEnglish } from './lib/english-speech';
+import { stopSpeaking } from './lib/speech';
+import { useStudyCore, usePrefs } from './lib/use-study-core';
 import { mergeFullState, mergeProgress, cloudPull, cloudPush } from './lib/sync';
 import { fetchWordImage, generateWordImage, fetchCachedExplanation, fetchIPAAndDefinition, fetchExplanation } from './lib/api';
 import { getMemoryStage } from './lib/memory-stages';
@@ -43,7 +45,8 @@ function loadEnglishState() {
 function saveEnglishState(state) {
   try {
     localStorage.setItem(ENGLISH_STORAGE_KEY, JSON.stringify(state));
-  } catch(e) { console.warn('Save failed', e); }
+    return true;
+  } catch(e) { return false; }
 }
 
 // Generate batches of 8 from the word list
@@ -73,8 +76,15 @@ function EnglishApp({onHome}) {
       window.location.reload();
       return null;
     }
+    // One-time safety copy of the pre-2026-12 save (rollback path).
+    try {
+      if (state && state.schemaVersion !== 2 && !localStorage.getItem(ENGLISH_STORAGE_KEY + '_pre_v2')) {
+        localStorage.setItem(ENGLISH_STORAGE_KEY + '_pre_v2', localStorage.getItem(ENGLISH_STORAGE_KEY));
+      }
+    } catch (e) {}
     return state;
   }, []);
+  const [prefs, setPrefs] = usePrefs();
 
   const [view, setView] = useState("dashboard");
   const [startDate, setStartDate] = useState(() => {
@@ -100,8 +110,8 @@ function EnglishApp({onHome}) {
   // Calculate daily streak with rest-day freeze — pure logic lives in
   // lib/streak.ts (B-005) where it has regression tests.
   const dailyStreak = useMemo(
-    () => computeDailyStreak(studyDates, todayDate()),
-    [studyDates]
+    () => computeDailyStreak(studyDates, todayDate(), prefs.restDays),
+    [studyDates, prefs.restDays]
   );
 
   // Record today as a study day when user completes a batch or exercise
@@ -132,21 +142,22 @@ function EnglishApp({onHome}) {
       var isToday = dk === dateKey(todayDate());
       result.push({
         label: ['M','T','W','T','F','S','S'][i],
+        name: ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][i],
         studied: dateSet.has(dk),
         isPast: isPast,
         isToday: isToday,
+        isRest: prefs.restDays.indexOf(wd.getDay()) !== -1,
+        beforeStart: wd < startDate,
         date: dk
       });
     }
     return result;
-  }, [studyDates]);
+  }, [studyDates, prefs.restDays, startDate]);
 
-  // Session state (not persisted)
-  const [sessionWords, setSessionWords] = useState([]);
-  const [sessionType, setSessionType] = useState(null);
-  const [currentIdx, setCurrentIdx] = useState(0);
-  const [flipped, setFlipped] = useState(false);
-  const [streak, setStreak] = useState(0);
+  // View-only card decks (word lookup, a card opened from Browse): never
+  // rated, never persisted. Rated sessions live in useStudyCore.
+  const [viewOnly, setViewOnly] = useState(null); // {words, type, idx}
+  const [viewFlipped, setViewFlipped] = useState(false);
 
   // AI explain state
   const [aiExplanation, setAiExplanation] = useState('');
@@ -170,10 +181,6 @@ function EnglishApp({onHome}) {
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
 
-  // Reset state
-  const [resetStep, setResetStep] = useState(0); // 0=idle, 1=confirm, 2=password, 3=resetting
-  const [resetPass, setResetPass] = useState('');
-  const [resetError, setResetError] = useState('');
   const [pushSubscription, setPushSubscription] = useState(null);
   const [reminderHour, setReminderHour] = useState(() => {
     try { return parseInt(localStorage.getItem('english_reminder_hour')) || 8; } catch { return 8; }
@@ -218,6 +225,91 @@ function EnglishApp({onHome}) {
   const [syncMsg, setSyncMsg] = useState('');
   const syncRef = useRef(false);
 
+  // ===== EXERCISE STATE =====
+  const [exerciseSession, setExerciseSession] = useState(null); // {items:[], targetWords:[]}
+  const [exerciseIdx, setExerciseIdx] = useState(0);
+  const [exerciseAnswer, setExerciseAnswer] = useState('');
+  const [exerciseFeedback, setExerciseFeedback] = useState(null); // {correct, message, correctAnswer}
+  const [exerciseWhyLoading, setExerciseWhyLoading] = useState(false);
+  const [exerciseWhyText, setExerciseWhyText] = useState('');
+  const [exerciseResults, setExerciseResults] = useState([]); // [{wordIdx, type, correct, answer}]
+  const [exerciseProgress, setExerciseProgress] = useState(() => {
+    try { var d = localStorage.getItem('english_exercise_progress'); return d ? JSON.parse(d) : {}; } catch { return {}; }
+  }); // {wordIdx: {attempts, correct, lastExercise, nextReview, streak}}
+  const [exerciseSelectedIdx, setExerciseSelectedIdx] = useState(-1); // for multiple choice
+  const [exerciseChecking, setExerciseChecking] = useState(false); // AI checking a written sentence
+  const exerciseSessionRef = useRef(null);
+  exerciseSessionRef.current = exerciseSession;
+
+  // Save exercise progress
+  useEffect(function() {
+    try { localStorage.setItem('english_exercise_progress', JSON.stringify(exerciseProgress)); } catch(e) {}
+  }, [exerciseProgress]);
+
+  // Browse state lives here so filters, selection and scroll position
+  // survive opening a card and coming back.
+  const [browseState, setBrowseState] = useState({ q: '', filters: {}, selected: {}, shown: 100, scroll: 0 });
+
+  const words = ENGLISH_VOCAB_DATA;
+  const batches = useMemo(() => makeBatches(words.length, 8), [words]);
+  const cats = ENGLISH_CATS;
+  const today = useMemo(todayDate, []);
+
+  // Next batch / completed count — pure logic in lib/streak.ts (B-005).
+  // English progress is keyed by word index directly, so keyFor is identity.
+  const idKey = useCallback(function(wi) { return wi; }, []);
+  const nextBatch = useMemo(() => findNextBatch(batches, progress, idKey), [progress, batches, idKey]);
+  const batchesCompleted = useMemo(() => countCompletedBatches(batches, progress, idKey), [progress, batches, idKey]);
+
+  // Progress is keyed by word index (stored as "0", "1", ... in JSON).
+  const keyFor = useCallback(function(wi) { return String(wi); }, []);
+  const idxForKey = useCallback(function(k) {
+    if (!/^\d+$/.test(String(k))) return undefined;
+    var n = parseInt(k, 10);
+    return n < words.length ? n : undefined;
+  }, [words]);
+  const saveErrorShown = useRef(false);
+  const onSaveError = useCallback(function() {
+    if (saveErrorShown.current) return;
+    saveErrorShown.current = true;
+    toast.error('Could not save on this device (storage is full or blocked). Your last saved progress is still safe \u2014 export a backup from Settings.');
+  }, [toast]);
+  const core = useStudyCore({
+    storageKey: ENGLISH_STORAGE_KEY, courseId: 'english', words: words, batches: batches,
+    progress: progress, setProgress: setProgress, exerciseProgress: exerciseProgress,
+    keyFor: keyFor, idxForKey: idxForKey, getWord: getWord, today: today, startDate: startDate, started: started,
+    excludeCats: null, nextBatch: nextBatch, batchesCompleted: batchesCompleted,
+    setTodayCompleted: setTodayCompleted, setStudyDates: setStudyDates, studyDatesKey: 'english_study_dates',
+    learnKind: 'learn', onSaveError: onSaveError, prefs: prefs, exportPrefix: 'english_progress_',
+    snapshot: function() {
+      return { startDate: dateKey(startDate), started: started, todayCompleted: todayCompleted,
+        completedDate: dateKey(today), studyDates: studyDates };
+    },
+    applyRestored: function(r) {
+      setProgress(r.progress);
+      setExerciseProgress(r.exerciseProgress);
+      try { localStorage.setItem('english_study_dates', JSON.stringify(r.studyDates)); } catch (e) {}
+      setStudyDates(r.studyDates);
+      if (r.startDate) setStartDate(parseDate(r.startDate));
+      if (r.started) setStarted(true);
+      setTodayCompleted({learnCount: 0, learnedBatches: [], reviews: {}});
+    },
+  });
+
+  // What the session screen shows: a view-only deck, or the rated session.
+  const sessionWords = viewOnly ? viewOnly.words : core.cards;
+  const sessionType = viewOnly ? viewOnly.type
+    : core.session ? {type: core.session.kind, batchIdx: core.session.batchIdx, title: core.session.title} : null;
+  const currentIdx = viewOnly ? viewOnly.idx
+    : core.session ? Math.min(core.session.pos, Math.max(0, core.cards.length - 1)) : 0;
+  const flipped = viewOnly ? viewFlipped : core.flipped;
+  const setFlipped = viewOnly ? setViewFlipped : core.setFlipped;
+
+  // A rated session that just finished moves to its summary.
+  useEffect(function() {
+    if (view === 'session' && !viewOnly && core.session && core.session.done) setView('complete');
+  }, [view, viewOnly, core.session]);
+
   // Fetch image + autoplay pronunciation + cached explanation when session word changes
   useEffect(function() {
     if (view !== 'session' || !sessionWords.length) return;
@@ -225,7 +317,7 @@ function EnglishApp({onHome}) {
     if (!w) return;
     var cancelled = false;
     setWordImage(null);
-    // Look up a saved image only; drawing one needs the "Tạo ảnh" button
+    // Look up a saved image only; drawing one needs the "Create a picture" button
     setImageLoading('checking');
     setWordImage(null);
     fetchWordImage(w.german, w.english, w.type).then(function(img) {
@@ -254,51 +346,6 @@ function EnglishApp({onHome}) {
     return function() { cancelled = true; };
   }, [view, currentIdx, sessionWords]);
 
-  // ===== EXERCISE STATE =====
-  const [exerciseSession, setExerciseSession] = useState(null); // {items:[], targetWords:[]}
-  const [exerciseIdx, setExerciseIdx] = useState(0);
-  const [exerciseAnswer, setExerciseAnswer] = useState('');
-  const [exerciseFeedback, setExerciseFeedback] = useState(null); // {correct, message, correctAnswer}
-  const [exerciseWhyLoading, setExerciseWhyLoading] = useState(false);
-  const [exerciseWhyText, setExerciseWhyText] = useState('');
-  const [exerciseResults, setExerciseResults] = useState([]); // [{wordIdx, type, correct, answer}]
-  const [exerciseProgress, setExerciseProgress] = useState(() => {
-    try { var d = localStorage.getItem('english_exercise_progress'); return d ? JSON.parse(d) : {}; } catch { return {}; }
-  }); // {wordIdx: {attempts, correct, lastExercise, nextReview, streak}}
-  const [exerciseSelectedIdx, setExerciseSelectedIdx] = useState(-1); // for multiple choice
-  const [exerciseChecking, setExerciseChecking] = useState(false); // AI checking a written sentence
-  const exerciseSessionRef = useRef(null);
-  exerciseSessionRef.current = exerciseSession;
-
-  // Save exercise progress
-  useEffect(function() {
-    try { localStorage.setItem('english_exercise_progress', JSON.stringify(exerciseProgress)); } catch(e) {}
-  }, [exerciseProgress]);
-
-  // Browse state (hoisted to avoid hooks-in-conditional bug)
-  const [searchTerm, setSearchTerm] = useState("");
-  const [filterType, setFilterType] = useState(-1);
-
-  const words = ENGLISH_VOCAB_DATA;
-  const batches = useMemo(() => makeBatches(words.length, 8), [words]);
-  const cats = ENGLISH_CATS;
-  const today = useMemo(todayDate, []);
-  const studyDay = useMemo(() => getStudyDay(startDate, today), [startDate, today]);
-
-  // Next batch / completed count — pure logic in lib/streak.ts (B-005).
-  // English progress is keyed by word index directly, so keyFor is identity.
-  const idKey = useCallback(function(wi) { return wi; }, []);
-  const nextBatch = useMemo(() => findNextBatch(batches, progress, idKey), [progress, batches, idKey]);
-  const batchesCompleted = useMemo(() => countCompletedBatches(batches, progress, idKey), [progress, batches, idKey]);
-
-  // Schedule tracking: expected batch by studyDay vs actual
-  const expectedBatch = Math.min(studyDay, batches.length);
-  const scheduleGap = batchesCompleted - expectedBatch; // positive = ahead, negative = behind
-
-  const weekNum = Math.ceil(studyDay / 6) || 1;
-  const phase = weekNum <= 4 ? 1 : weekNum <= 14 ? 2 : weekNum <= 24 ? 3 : 4;
-  const phaseNames = ["","Foundation","Acceleration","Peak Input","Consolidation"];
-  const phaseColors = ["","#27AE60","#2E86C1","#8E44AD","#F39C12"];
 
   const totalLearned = useMemo(() =>
     Object.keys(progress).filter(k => progress[k].learned).length
@@ -378,7 +425,7 @@ function EnglishApp({onHome}) {
     function handleKeyDown(e) {
       if (e.key !== 'Escape') return;
       if (view === 'session') {
-        setView('dashboard');
+        leaveSession();
       } else if (view === 'exercise') {
         if (exerciseResults.length > 0 && !confirm('Exit exercise? Your progress will be saved.')) return;
         setView('dashboard');
@@ -426,14 +473,16 @@ function EnglishApp({onHome}) {
 
   // Auto-save to localStorage
   useEffect(() => {
-    saveEnglishState({
+    var ok = saveEnglishState({
       lang: 'english',
+      schemaVersion: 2,
       startDate: dateKey(startDate),
       started,
       progress,
       todayCompleted,
       completedDate: dateKey(today)
     });
+    if (!ok) onSaveError();
   }, [startDate, started, progress, todayCompleted, today]);
 
   // Cloud sync: pull on mount, merge with local, push merged result
@@ -592,38 +641,6 @@ function EnglishApp({onHome}) {
     setSyncMsg('');
   }
 
-  // Reviews due today — based on when each batch was actually learned
-  // Per-word review system: find all words due based on their individual memory stage
-  const reviewsDue = useMemo(() => {
-    var todayStr = dateKey(today);
-    var dueWords = [];
-    Object.keys(progress).forEach(function(k) {
-      var wp = progress[k];
-      if (!wp || !wp.learned || !wp.lastReview) return;
-      var stage = getMemoryStage(wp);
-      if (stage === 0) return;
-      // Stage 5 (Mastered) still gets a 30-day final review
-      var intervals = [0, 1, 3, 7, 14, 30]; // stage 0-5
-      var interval = intervals[stage] || 1;
-      var lastDate = parseDate(wp.lastReview);
-      var daysSince = Math.round((today.getTime() - lastDate.getTime()) / 86400000);
-      if (daysSince >= interval) {
-        dueWords.push({
-          idx: parseInt(k),
-          stage: stage,
-          daysSince: daysSince,
-          daysOverdue: daysSince - interval
-        });
-      }
-    });
-    // Sort: most overdue first, then lowest stage first
-    dueWords.sort(function(a, b) {
-      if (b.daysOverdue !== a.daysOverdue) return b.daysOverdue - a.daysOverdue;
-      return a.stage - b.stage;
-    });
-    return dueWords;
-  }, [progress, today]);
-
   function getWord(wi) {
     var w = words[wi];
     return {
@@ -643,11 +660,8 @@ function EnglishApp({onHome}) {
     clearWordLink();
     var wi = findWordIndex(words, link.word);
     if (wi < 0 || !started) return;
-    setSessionWords([{idx: wi, ...getWord(wi)}]);
-    setSessionType({type: 'lookup', batchIdx: 0, interval: 0});
-    setCurrentIdx(0);
-    setFlipped(false);
-    setStreak(0);
+    setViewOnly({words: [{idx: wi, ...getWord(wi)}], type: {type: 'lookup'}, idx: 0});
+    setViewFlipped(false);
     setView('session');
   }, []);
 
@@ -655,113 +669,36 @@ function EnglishApp({onHome}) {
     return wordLinkHref('english', words[wi][0]);
   }
 
-  function startSession(type, batchIdx, interval) {
-    if (type === 'review' && !batchIdx) {
-      // Per-word review: pick up to 20 due words
-      var dueWords = reviewsDue.slice(0, 20).map(function(dw) {
-        return {idx: dw.idx, ...getWord(dw.idx), stage: dw.stage};
-      });
-      if (dueWords.length === 0) return;
-      setSessionWords(dueWords);
-      setSessionType({type: 'review', batchIdx: null, interval: null});
-      setCurrentIdx(0);
-      setFlipped(false);
-      setStreak(0);
-      setView("session");
-      return;
-    }
-    const batchWords = batches[batchIdx - 1].map(wi => ({idx: wi, ...getWord(wi)}));
-    setSessionWords(batchWords);
-    setSessionType({type, batchIdx, interval});
-    setCurrentIdx(0);
-    setFlipped(false);
-    setStreak(0);
-    setView("session");
+  function batchLabel(n) { return n ? 'Lesson ' + n + ' \u00B7 ' + cats[words[batches[n - 1][0]][2]] : ''; }
+
+  // ---- session actions handed to the screens ----
+  function openSession(ok) { if (ok) { setViewOnly(null); setView('session'); } return ok; }
+  function leaveSession() {
+    stopSpeaking();
+    var back = viewOnly && viewOnly.type.type === 'browse' ? 'browse'
+      : core.session && core.session.kind === 'custom' && core.session.filter ? 'browse' : 'dashboard';
+    if (!viewOnly) core.leave();
+    setViewOnly(null);
+    setView(back);
   }
-
-  function rateWord(confidence) {
-    const wi = sessionWords[currentIdx].idx;
-    setProgress(p => {
-      var prev = p[wi] || {};
-      // Confidence reflects CURRENT ability, not peak — allow downgrades
-      // Low ratings (1-2) reset confidence to reflect forgotten state
-      var newConf = confidence;
-      return {
-        ...p,
-        [wi]: {
-          ...prev,
-          learned: true,
-          confidence: newConf,
-          lastReview: dateKey(today),
-          reviews: [...(prev.reviews || []), {date: dateKey(today), conf: confidence, type: sessionType.type}]
-        }
-      };
-    });
-
-    if (confidence >= 3) setStreak(s => s + 1);
-    else setStreak(0);
-
-    if (currentIdx < sessionWords.length - 1) {
-      setCurrentIdx(i => i + 1);
-      setFlipped(false);
-    } else {
-      if (sessionType.type === "learn") {
-        setTodayCompleted(tc => ({
-          ...tc,
-          learnCount: (tc.learnCount || 0) + 1,
-          learnedBatches: [...(tc.learnedBatches || []), sessionType.batchIdx]
-        }));
-      } else if (sessionType.batchIdx) {
-        const key = 'r' + sessionType.interval + '_b' + sessionType.batchIdx;
-        setTodayCompleted(tc => ({...tc, reviews: {...tc.reviews, [key]: true}}));
-      } else {
-        // Per-word review — mark as completed with timestamp
-        setTodayCompleted(tc => ({...tc, reviews: {...tc.reviews, ['words_' + dateKey(today) + '_' + Date.now()]: true}}));
-      }
-      recordStudyDay();
-      setView("complete");
-    }
-  }
-
-  function exportProgress() {
-    const data = JSON.stringify({
-      startDate: dateKey(startDate),
-      started,
-      progress,
-      todayCompleted,
-      completedDate: dateKey(today),
-      exportDate: new Date().toISOString()
-    }, null, 2);
-    const blob = new Blob([data], {type: 'application/json'});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'english_progress_' + dateKey(today) + '.json';
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function importProgress(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function(ev) {
-      try {
-        const data = JSON.parse(ev.target.result);
-        if (data.progress) setProgress(data.progress);
-        if (data.startDate) {
-          setStartDate(parseDate(data.startDate));
-          setStarted(true);
-        }
-        if (data.todayCompleted && data.completedDate === dateKey(today)) {
-          setTodayCompleted(data.todayCompleted);
-        }
-        toast.success("Progress loaded successfully!");
-      } catch { toast.error("Invalid file format"); }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  }
+  const actions = {
+    learn: function() { return openSession(core.startLearn()); },
+    review: function(max) { return openSession(core.startReview(max)); },
+    resume: function(slot) { return openSession(core.resume(slot)); },
+    startOver: function(slot) { return openSession(core.startOver(slot)); },
+    custom: function(idxs, opts) { return openSession(core.start('custom', idxs, opts)); },
+    openCard: function(wi) {
+      setViewOnly({words: [{idx: wi, ...getWord(wi)}], type: {type: 'browse'}, idx: 0});
+      setViewFlipped(false);
+      setView('session');
+    },
+    undo: function() { if (core.undo()) setView('session'); },
+    leave: leaveSession,
+    done: function() {
+      var toBrowse = core.session && core.session.kind === 'custom' && core.session.filter;
+      core.leave(); setViewOnly(null); setView(toBrowse ? 'browse' : 'dashboard');
+    },
+  };
 
   function startExercise() {
     var selected = selectExerciseWords(progress, exerciseProgress, words, today);
@@ -989,68 +926,57 @@ function EnglishApp({onHome}) {
     <div style={{width:'32px',height:'32px',border:'3px solid var(--border)',borderTopColor:'var(--sage)',borderRadius:'50%',animation:'spin 0.6s linear infinite'}} />
   </div>;
 
+  // Shared bundles handed to every screen.
+  const shell = { onNavigate: handleNavigate, onHome: onHome, syncEmail: syncEmail, syncStatus: syncStatus, syncMsg: syncMsg };
+  const course = {
+    id: 'english', variant: 'english', title: 'IELTS Speaking', desc: 'Express your ideas more naturally', lang: 'en',
+    itemLabel: 'phrase', groupLabel: 'topic', isPattern: false,
+    hasImages: true, genderDot: false, labelByCat: false,
+    streakScope: 'English course only', excludeCats: null,
+    words: words, cats: cats, batches: batches, types: ENGLISH_TYPES, typeTags: ENGLISH_TYPE_TAGS,
+    emojis: undefined, keyFor: keyFor, idxForKey: idxForKey, getWord: getWord,
+    storageKey: ENGLISH_STORAGE_KEY,
+  };
+  const media = {
+    wordImage: wordImage, imageLoading: imageLoading, wordIPA: wordIPA, wordDefinition: wordDefinition,
+    defImage: defImage, wordExtras: null,
+    onGenerateImage: function() {
+      var w = sessionWords[currentIdx];
+      if (!w) return;
+      setImageLoading('generating');
+      generateWordImage(w.german, w.english, w.type).then(function(img) {
+        setWordImage(img);
+        setImageLoading(false);
+      }).catch(function() { setImageLoading(false); });
+    },
+  };
+  const ai = { aiExplanation, aiLoading, aiError, aiSaveStatus, setAiExplanation, setAiLoading, setAiError, setAiSaveStatus };
+  const sync = { connectSync: connectSync, disconnectSync: disconnectSync };
+
   // ===== SETUP SCREEN =====
   if (!started) {
     return <Suspense fallback={loadingFallback}><SetupScreen
-      startDate={startDate}
-      setStartDate={setStartDate}
-      setStarted={setStarted}
-      importProgress={importProgress}
-      connectSync={connectSync}
-      syncStatus={syncStatus}
-      syncMsg={syncMsg}
-      courseFlag={'\uD83C\uDDEC\uD83C\uDDE7'}
-      courseTitle="IELTS Speaking 1340"
-      courseDesc="Master 1340 phrases for IELTS Speaking with spaced repetition"
-      newPerDay={Math.round(words.length / Math.max(1, batches.length))}
-      weeks={Math.ceil(batches.length / 6)}
+      core={core} course={course} sync={sync} shell={shell} prefs={prefs} setPrefs={setPrefs}
+      startDate={startDate} setStartDate={setStartDate} setStarted={setStarted} today={today}
     /></Suspense>;
   }
 
   // ===== SESSION VIEW =====
-  if (view === "session" && sessionWords.length > 0) {
+  if (view === "session" && sessionWords.length > 0 && sessionType) {
     return <Suspense fallback={loadingFallback}><SessionView
-      sessionWords={sessionWords}
-      sessionType={sessionType}
-      currentIdx={currentIdx}
-      flipped={flipped}
-      setFlipped={setFlipped}
-      streak={streak}
-      rateWord={rateWord}
-      setView={setView}
-      wordImage={wordImage}
-      imageLoading={imageLoading}
-      wordIPA={wordIPA}
-      wordDefinition={wordDefinition}
-      defImage={defImage}
-      aiExplanation={aiExplanation}
-      aiLoading={aiLoading}
-      aiError={aiError}
-      aiSaveStatus={aiSaveStatus}
-      setAiExplanation={setAiExplanation}
-      setAiLoading={setAiLoading}
-      setAiError={setAiError}
-      setAiSaveStatus={setAiSaveStatus}
-      lang="en"
-      onGenerateImage={function() {
-        var w = sessionWords[currentIdx];
-        if (!w) return;
-        setImageLoading('generating');
-        generateWordImage(w.german, w.english, w.type).then(function(img) {
-          setWordImage(img);
-          setImageLoading(false);
-        }).catch(function() { setImageLoading(false); });
-      }}
+      core={core} course={course} actions={actions} prefs={prefs} media={media} ai={ai}
+      sessionWords={sessionWords} sessionType={sessionType} currentIdx={currentIdx}
+      flipped={flipped} setFlipped={setFlipped} rated={!viewOnly}
+      onNextExamCard={null} progress={progress}
+      cardMode="speak" setCardMode={null} batchLabel={batchLabel}
     /></Suspense>;
   }
 
   // ===== COMPLETION SCREEN =====
-  if (view === "complete") {
+  if (view === "complete" && core.session) {
     return <Suspense fallback={loadingFallback}><CompleteView
-      sessionWords={sessionWords}
-      sessionType={sessionType}
-      progress={progress}
-      setView={setView}
+      core={core} course={course} actions={actions} prefs={prefs} progress={progress} today={today}
+      batchLabel={batchLabel}
     /></Suspense>;
   }
 
@@ -1092,115 +1018,52 @@ function EnglishApp({onHome}) {
   }
 
   // ===== DASHBOARD =====
-  if (view === "dashboard") {
+  if (view === "dashboard" || view === "complete" || view === "session") {
     return <Suspense fallback={loadingFallback}><Dashboard
-      onNavigate={handleNavigate}
-      onHome={onHome}
-      syncEmail={syncEmail}
-      syncStatus={syncStatus}
-      syncMsg={syncMsg}
-      langFlag="https://flagcdn.com/w40/gb.png"
-      today={today}
-      studyDay={studyDay}
-      weekNum={weekNum}
-      phase={phase}
-      phaseNames={phaseNames}
-      phaseColors={phaseColors}
-      totalLearned={totalLearned}
-      batchesCompleted={batchesCompleted}
-      batches={batches}
-      scheduleGap={scheduleGap}
-      todayCompleted={todayCompleted}
-      nextBatch={nextBatch}
-      reviewsDue={reviewsDue}
-      startSession={startSession}
-      getWord={getWord}
-      dailyStreak={dailyStreak}
-      weekDays={weekDays}
-      exerciseStats={exerciseStats}
-      exerciseLoading={exerciseLoading}
-      startExercise={startExercise}
-      startDate={startDate}
-      isSunday={today.getDay() === 0}
+      shell={shell} core={core} course={course} actions={actions} prefs={prefs}
+      today={today} startDate={startDate} progress={progress}
+      totalLearned={totalLearned} nextBatch={nextBatch} batchLabel={batchLabel}
+      dailyStreak={dailyStreak} weekDays={weekDays}
+      exerciseStats={exerciseStats} exerciseLoading={exerciseLoading} startExercise={startExercise}
+      focusCat={null} lektionStats={null} setFocusCat={null}
+      examSets={null} startExam={null} cardMode="speak" setCardMode={null}
     /></Suspense>;
   }
 
   // ===== PROGRESS VIEW =====
   if (view === "progress") {
     return <Suspense fallback={loadingFallback}><ProgressView
-      onNavigate={handleNavigate}
-      onHome={onHome}
-      syncEmail={syncEmail}
-      syncStatus={syncStatus}
-      syncMsg={syncMsg}
-      langFlag="https://flagcdn.com/w40/gb.png"
-      progress={progress}
-      totalLearned={totalLearned}
-      words={words}
-      cats={cats}
+      shell={shell} core={core} course={course} actions={actions} prefs={prefs}
+      progress={progress} exerciseProgress={exerciseProgress} totalLearned={totalLearned}
+      today={today} dailyStreak={dailyStreak}
+      openBrowse={function(filters) {
+        setBrowseState({ q: '', filters: filters || {}, selected: {}, shown: 100, scroll: 0 });
+        handleNavigate('browse');
+      }}
     /></Suspense>;
   }
 
   // ===== BROWSE VIEW =====
   if (view === "browse") {
     return <Suspense fallback={loadingFallback}><BrowseView
-      onNavigate={handleNavigate}
-      onHome={onHome}
-      syncEmail={syncEmail}
-      syncStatus={syncStatus}
-      syncMsg={syncMsg}
-      langFlag="https://flagcdn.com/w40/gb.png"
-      words={words}
-      progress={progress}
-      searchTerm={searchTerm}
-      setSearchTerm={setSearchTerm}
-      filterType={filterType}
-      setFilterType={setFilterType}
-      getWord={getWord}
-      setSessionWords={setSessionWords}
-      setSessionType={setSessionType}
-      setCurrentIdx={setCurrentIdx}
-      setFlipped={setFlipped}
-      setStreak={setStreak}
-      setView={setView}
+      shell={shell} core={core} course={course} actions={actions} prefs={prefs}
+      progress={progress} exerciseProgress={exerciseProgress} today={today}
+      state={browseState} setState={setBrowseState}
     /></Suspense>;
   }
 
   // ===== SETTINGS =====
-  if (view === "settings") {
+  if (view === "settings" || view === "images") {
     return <Suspense fallback={loadingFallback}><SettingsView
-      onNavigate={handleNavigate}
-      onHome={onHome}
-      syncEmail={syncEmail}
-      syncStatus={syncStatus}
-      syncMsg={syncMsg}
-      langFlag="https://flagcdn.com/w40/gb.png"
-      startDate={startDate}
-      setStartDate={setStartDate}
-      studyDay={studyDay}
-      weekNum={weekNum}
-      phase={phase}
-      connectSync={connectSync}
-      disconnectSync={disconnectSync}
-      pushEnabled={pushEnabled}
-      setPushEnabled={setPushEnabled}
-      pushLoading={pushLoading}
-      setPushLoading={setPushLoading}
-      pushSubscription={pushSubscription}
-      setPushSubscription={setPushSubscription}
-      reminderHour={reminderHour}
-      setReminderHour={setReminderHour}
+      shell={shell} core={core} course={course} sync={sync} prefs={prefs} setPrefs={setPrefs}
+      subview={view === 'images' ? 'images' : null}
+      startDate={startDate} setStartDate={setStartDate} today={today} progress={progress}
+      pushEnabled={pushEnabled} setPushEnabled={setPushEnabled}
+      pushLoading={pushLoading} setPushLoading={setPushLoading}
+      pushSubscription={pushSubscription} setPushSubscription={setPushSubscription}
+      reminderHour={reminderHour} setReminderHour={setReminderHour}
       reminderHourKey="english_reminder_hour"
-      resetStep={resetStep}
-      setResetStep={setResetStep}
-      resetPass={resetPass}
-      setResetPass={setResetPass}
-      resetError={resetError}
-      setResetError={setResetError}
-      setProgress={setProgress}
-      setTodayCompleted={setTodayCompleted}
-      exportProgress={exportProgress}
-      importProgress={importProgress}
+      cardMode="speak" setCardMode={null}
     /></Suspense>;
   }
 

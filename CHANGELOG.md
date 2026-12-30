@@ -11,6 +11,56 @@ Các thay đổi nhỏ kiểu typo, comment, format không cần ghi.
 
 ---
 
+## 2026-12-30 — Làm lại trải nghiệm học: kế hoạch hôm nay, thẻ học, tiến độ (nhánh `ux-overhaul-2026-12`, CHƯA phát hành)
+
+Thay đổi lớn theo tài liệu rà soát UI/UX. Nằm trên nhánh riêng, chưa đưa
+lên web thật. Máy chủ và dữ liệu trên mạng **không đổi**.
+
+**Người học thấy gì khác**
+
+- **Trang chọn khóa mới:** "Choose what you'd like to practice", bốn khóa có
+  tên + mục đích rõ, số từ/câu lấy thật từ dữ liệu, trạng thái từng khóa, và
+  nút **Continue** một chạm về khóa đang học. Màn hình mật khẩu và màn hình
+  bắt đầu khóa có nút **Back to courses**.
+- **"Today's plan" thay cho Dashboard cũ:** luôn có đúng một việc nên làm
+  (học tiếp buổi dở → ôn → học mới → xong). Người mới thấy "Your first lesson
+  is ready", không còn bị báo "chậm 1 buổi" hay "All reviews completed" khi
+  chưa học gì. Ngày nghỉ (mặc định Chủ nhật, đổi được) không bị tính là lỡ.
+- **Nhịp học tự chọn:** Light 4 / Regular 6 / Intensive 10 mục mới mỗi ngày,
+  hoặc giữ kiểu cũ "mỗi ngày một bài". Người đang học giữ nguyên lịch cũ cho
+  tới khi tự đổi.
+- **Buổi học không mất khi thoát:** thoát giữa chừng / tải lại trang → "Resume
+  from card N" hoặc "Start over". Có **Undo last answer**, kể cả thẻ cuối.
+- **Thẻ học:** mặt sau hiện nghĩa trước tiên; bốn nút Again / Hard / Good /
+  Easy có mô tả và ngày ôn tiếp theo thật; phím Enter/Space lật, 1–4 chấm.
+  Khi ôn, hình và nghĩa được giấu, có "Show a hint". Nút nghe tách khỏi nút
+  lật. Trình đọc màn hình không còn đọc lộ đáp án.
+- **Hören & Sprechen:** ba chế độ Speak / Listen / Respond, có nút Stop.
+- **Progress:** "Practised X of Y" (Y = số mục không trùng), giải thích từng
+  con số, bấm vào từng mức nhớ để xem từ, danh sách "cần chú ý" có lý do từ
+  dữ liệu thật, biểu đồ tuần, khu vườn (tùy chọn), 3 câu hỏi nhìn lại tuần.
+- **Browse:** tìm không cần gõ dấu (heissen → heißen), lọc kết hợp, ghi chú,
+  đánh dấu yêu thích, xem quá 100 kết quả, luyện riêng nhóm từ đã chọn
+  (không làm đổi lịch ôn).
+- **Settings:** nhịp học, ngày nghỉ, sao lưu/khôi phục có bản an toàn, quản
+  lý hình (ẩn / dùng hình riêng / đánh dấu, chỉ trên máy), xuất tệp cho Unis
+  World (không gửi gì đi), đặt lại khóa bằng cách gõ RESET.
+- **Giao diện:** bộ màu mới (sáng + tối) đạt chuẩn tương phản AA, vùng bấm
+  tối thiểu 44px, chạy từ màn hình 320px tới 1440px.
+
+**Dữ liệu**
+
+- Tiến độ cũ đọc được nguyên vẹn; ID từ không đổi; cách tính mức nhớ không đổi.
+- Lần đầu mở bản mới, app tự giữ một bản sao trạng thái cũ
+  (`<khóa>_pre_v2`) trên máy để quay lại được.
+- Tệp sao lưu lên phiên bản 2 (chỉ thêm trường; tệp cũ vẫn nhập được; nhập
+  hai lần không nhân đôi).
+- Yêu thích, ghi chú, nhìn lại tuần, thời gian học, hình riêng: lưu trên máy
+  và trong tệp sao lưu, **chưa** đồng bộ giữa các máy.
+
+**Quay lại bản cũ:** chưa phát hành nên chỉ cần không gộp nhánh. Nếu đã gộp:
+hoàn tác lần gộp đó; bản cũ đọc được dữ liệu mới (nó bỏ qua trường lạ).
+
 ## 2026-12-28 — Rà soát hình: chỉ Schritte A1 còn thiếu; lịch làm hình bằng ChatGPT
 
 - **Rà soát:** German 1500 (hình từ + hình định nghĩa) và English đủ 100%.

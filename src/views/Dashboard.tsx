@@ -1,364 +1,299 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Nav from '../components/Nav';
-import { REVIEW_LABELS, SCIENCE_TIPS, MEMORY_STAGES } from '../lib/constants';
-import { formatDate } from '../lib/dates';
+import Icon from '../components/Icon';
+import { SCIENCE_TIPS } from '../lib/constants';
+import { parseDate } from '../lib/dates';
+import { capitalize, formatDay, formatShort, plural, pluralWord, relativeDay } from '../lib/text';
+import { REVIEW_SESSION_SMALL } from '../lib/use-study-core';
+import { dayStats, reflectionWeek } from '../lib/stats';
+import { CARD_MODES } from './SessionView';
 
+// Home: today's plan. One recommended action at a time, in this order:
+// continue an unfinished session > reviews that are due > new material >
+// optional extras. Everything else on the page is secondary.
 export default React.memo(function Dashboard({
-  onNavigate, onHome, syncEmail, syncStatus, syncMsg, langFlag,
-  today, studyDay, weekNum, phase, phaseNames, phaseColors,
-  totalLearned, batchesCompleted, batches, scheduleGap,
-  todayCompleted, nextBatch, reviewsDue, startSession, getWord,
-  dailyStreak, weekDays, exerciseStats, exerciseLoading, startExercise,
-  startDate, isSunday, formatDateFn, totalWords, cats, labelByCat, words,
-  focusCat, lektionStats, setFocusCat, reviewNudge, itemLabel, groupLabel,
-  examSets, startExam
-}) {
-  var item = itemLabel || 'word';
-  var Item = item.charAt(0).toUpperCase() + item.slice(1);
-  var group = groupLabel || 'Lektion';
-  var pendingReviews = reviewsDue.length;
-  var hasNextBatch = nextBatch !== null;
-  var totalW = totalWords || 1500;
-  // labelByCat (Lektion/situation courses): show "Lektion X (n)" instead of "Batch X"
-  function batchLabel(batchIdx) {
-    if (!labelByCat || !batches || !words || !cats || !batchIdx) return 'Batch ' + batchIdx;
-    var firstWi = batches[batchIdx - 1] && batches[batchIdx - 1][0];
-    if (firstWi === undefined) return 'Batch ' + batchIdx;
-    var catIdx = words[firstWi] && words[firstWi][2];
-    if (catIdx === undefined) return 'Batch ' + batchIdx;
-    var catLabel = cats[catIdx] || '';
-    // Count which batch this is within the Lektion
-    var idxInLektion = 0;
-    for (var i = 0; i < batchIdx; i++) {
-      if (batches[i] && words[batches[i][0]] && words[batches[i][0]][2] === catIdx) idxInLektion++;
-    }
-    return catLabel + ' (' + idxInLektion + ')';
-  }
-  var todayLearnCount = todayCompleted.learnCount || 0;
-  // Random tip — stable per mount (new on each page load/refresh)
-  var [tipIdx] = useState(() => Math.floor(Math.random() * SCIENCE_TIPS.length));
+  shell, core, course, actions, prefs, today, startDate, progress,
+  totalLearned, nextBatch, batchLabel, dailyStreak, weekDays,
+  exerciseStats, exerciseLoading, startExercise,
+  focusCat, lektionStats, setFocusCat, examSets, startExam,
+  cardMode, setCardMode
+}: any) {
+  var item = course.itemLabel, items = pluralWord(2, item);
+  var plan = core.plan, ov = core.overview, act = core.todayActivity;
+  var saved = core.saved, savedPractice = core.savedPractice;
+  var est = core.estimate;
+  var chunk = core.learnChunk;
+  var due = ov.dueCount;
+  var future = plan.state === 'future';
+  var finished = nextBatch === null;
+  var [showAll, setShowAll] = useState(false);
+  // Tips only (the list also holds quotes; those stay out of the plan screen).
+  var tip = useMemo(function() {
+    var tips = SCIENCE_TIPS.slice(0, 15);
+    return tips[Math.floor(Math.random() * tips.length)];
+  }, []);
+  var reflectWeek = useMemo(function() {
+    if (!prefs.reflection) return null;
+    return reflectionWeek(core.extras, dayStats(progress, course.idxForKey), today);
+  }, [prefs.reflection, core.extras, progress, today]);
 
-  // Schedule status
-  var scheduleText = '';
-  var scheduleColor = '';
-  var scheduleIcon = '';
-  if (scheduleGap > 0) {
-    scheduleText = scheduleGap + ' batch' + (scheduleGap > 1 ? 'es' : '') + ' ahead';
-    scheduleColor = 'var(--success)'; scheduleIcon = '\uD83D\uDE80';
-  } else if (scheduleGap < 0) {
-    scheduleText = Math.abs(scheduleGap) + ' batch' + (Math.abs(scheduleGap) > 1 ? 'es' : '') + ' behind';
-    scheduleColor = 'var(--danger)'; scheduleIcon = '\u26A0\uFE0F';
+  var estText = est.minutes > 0 ? 'About ' + est.minutes + ' min' : '';
+
+  // ---- the one recommended action -------------------------------------
+  var hero;
+  if (saved) {
+    var left = saved.keys.length - saved.pos;
+    hero = { eyebrow: 'Pick up where you left off',
+      title: saved.kind === 'review' ? 'Continue your review' : 'Continue your lesson',
+      lead: 'You stopped at card ' + (saved.pos + 1) + ' of ' + saved.keys.length + '. ' + plural(left, 'card') + ' to go.',
+      primary: { label: 'Resume from card ' + (saved.pos + 1), run: function() { actions.resume('main'); } },
+      links: [{ label: 'Start over', run: function() { actions.startOver('main'); } }] };
+  } else if (due > 0) {
+    var small = due > REVIEW_SESSION_SMALL * 2;
+    hero = { eyebrow: 'Recommended now',
+      title: 'Review ' + plural(due, item),
+      lead: (ov.overdueCount > REVIEW_SESSION_SMALL
+        ? 'Some have been waiting a while. There is no need to clear them all at once: start with a small group.'
+        : 'These are ready to be recalled today. Reviewing first makes new ' + items + ' stick better.'),
+      primary: small ? { label: 'Review ' + REVIEW_SESSION_SMALL * 2 + ' now', run: function() { actions.review(); } }
+        : { label: 'Start review', run: function() { actions.review(); } },
+      links: (due > REVIEW_SESSION_SMALL ? [{ label: 'Just ' + REVIEW_SESSION_SMALL + ' for now', run: function() { actions.review(REVIEW_SESSION_SMALL); } }] : [])
+        .concat(chunk.length && !future ? [{ label: 'Learn new ' + items + ' instead', run: actions.learn }] : []) };
+  } else if (future) {
+    hero = { eyebrow: 'Your plan',
+      title: 'Your plan starts ' + relativeDay(plan.startsOn, today),
+      lead: formatDay(plan.startsOn) + '. Nothing is expected before then.',
+      primary: chunk.length ? { label: 'Start early: learn ' + plural(chunk.length, item), run: actions.learn } : null,
+      links: [{ label: 'Change the start date', run: function() { shell.onNavigate('settings'); } }] };
+  } else if (chunk.length && core.newPlanned > 0) {
+    hero = { eyebrow: plan.state === 'first' ? 'Welcome' : 'Recommended now',
+      title: plan.state === 'first' ? 'Your first lesson is ready' : 'Learn ' + plural(core.newPlanned, 'new ' + item),
+      lead: batchLabel(nextBatch) + '. ' + plural(chunk.length, item) + (estText ? ', ' + estText.toLowerCase() : '') + '.',
+      primary: { label: plan.state === 'first' ? 'Start my first lesson' : 'Start learning', run: actions.learn }, links: [] };
+  } else if (plan.restToday && act.practisedToday === 0) {
+    hero = { eyebrow: 'Rest day', title: 'Nothing is planned today',
+      lead: 'Rest days are part of the plan and never count against you.',
+      primary: null,
+      links: chunk.length ? [{ label: 'Learn ' + plural(chunk.length, item) + ' anyway', run: actions.learn }] : [] };
+  } else if (finished) {
+    hero = { eyebrow: 'Course', title: 'You have met every ' + item + ' in this course',
+      lead: ov.nextDue ? 'Your next review is ' + relativeDay(parseDate(ov.nextDue), today) + '.' : 'Reviews will keep them fresh.',
+      primary: null, links: [] };
   } else {
-    scheduleText = 'On track';
-    scheduleColor = '#2E86C1'; scheduleIcon = '\u2705';
+    hero = { eyebrow: 'Today', title: act.practisedToday > 0 ? 'You are done for today' : 'Nothing is due right now',
+      lead: (act.practisedToday > 0 ? plural(act.practisedToday, item) + ' practised today. ' : '') +
+        (ov.nextDue ? 'Next review: ' + relativeDay(parseDate(ov.nextDue), today) + ' (' + plural(ov.nextDueCount, item) + ').' : ''),
+      primary: null,
+      links: chunk.length ? [{ label: 'Learn ' + plural(chunk.length, 'more ' + item), run: actions.learn }] : [] };
   }
+
+  // ---- plan rows ---------------------------------------------------------
+  var reviewRow = ov.state === 'none' ? { done: false, text: 'Reviews', sub: 'Reviews appear the day after you learn your first ' + items + '.' }
+    : ov.state === 'due' ? { done: false, text: plural(due, 'review') + ' due', sub: ov.reviewedToday ? plural(ov.reviewedToday, item) + ' already reviewed today' : '' }
+    : ov.state === 'done_today' ? { done: true, text: 'Reviews done', sub: plural(ov.reviewedToday, item) + ' reviewed today' }
+    : { done: true, text: 'No reviews due today', sub: ov.nextDue ? 'Next: ' + relativeDay(parseDate(ov.nextDue), today) + ' (' + plural(ov.nextDueCount, item) + ')' : '' };
+  var newRow = future ? { done: false, text: 'New ' + items, sub: 'Starts ' + formatShort(plan.startsOn) }
+    : plan.restToday ? { done: true, text: 'Rest day', sub: 'No new ' + items + ' planned' }
+    : finished ? { done: true, text: 'New ' + items, sub: 'All introduced' }
+    : core.newPlanned > 0 ? { done: false, text: plural(core.newPlanned, 'new ' + item), sub: act.newToday ? plural(act.newToday, item) + ' already learned today' : batchLabel(nextBatch) }
+    : { done: true, text: 'New ' + items + ' done', sub: plural(act.newToday, 'new ' + item) + ' learned today' };
+
+  var statusLine = plan.state === 'behind'
+    ? 'You are ' + plural(plan.behindBy, plan.unit === 'group' ? 'lesson' : item) + ' behind the plan you set. No need to catch up in one go.'
+    : plan.state === 'ahead' ? 'You are ' + plural(plan.aheadBy, plan.unit === 'group' ? 'lesson' : item) + ' ahead of your plan.'
+    : plan.state === 'on_track' ? 'You are on plan.' : '';
+
+  var streakMsg = dailyStreak.status === 'warning' && !dailyStreak.studiedToday ? 'Study today to keep your streak going.'
+    : dailyStreak.status === 'danger' ? 'One more missed day ends this streak.'
+    : dailyStreak.status === 'lost' ? 'A new streak starts with your next session.'
+    : dailyStreak.status === 'rest' ? 'Rest day: your streak is safe.' : '';
 
   return (
     <div className="app">
-      <Nav active="dashboard" onNavigate={onNavigate} onHome={onHome}
-        syncEmail={syncEmail} syncStatus={syncStatus} syncMsg={syncMsg} langFlag={langFlag} />
-      <div className="content">
-        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:'8px'}}>
+      <Nav active="dashboard" onNavigate={shell.onNavigate} onHome={shell.onHome}
+        syncEmail={shell.syncEmail} syncStatus={shell.syncStatus} syncMsg={shell.syncMsg} />
+      <main className="content w-800">
+        <p className="eyebrow">{course.title}</p>
+        <h1>{"Today's plan"}</h1>
+        <p className="muted">{formatDay(today)}</p>
+
+        <section className="today-hero" aria-label="Recommended next step">
+          <p className="eyebrow">{hero.eyebrow}</p>
+          <h2>{hero.title}</h2>
+          <p className="lead">{hero.lead}</p>
+          {hero.primary ? <button type="button" className="btn btn-primary btn-lg" onClick={hero.primary.run}>{hero.primary.label}</button> : null}
+          {hero.links.length ? <div className="sub-actions">
+            {hero.links.map(function(l, i) {
+              return <button type="button" className="linkish" key={i} onClick={l.run}>{l.label}</button>;
+            })}
+          </div> : null}
+        </section>
+
+        {core.advice && !saved && !future ? <div className="notice info">
+          <Icon name="clock" />
           <div>
-            <h1 style={{marginBottom:'2px'}}>Today's Plan</h1>
-            <p style={{fontSize:'12px',color:'var(--text-muted)'}}>
-              {formatDate(today) + ' \u2022 Day ' + studyDay + ' \u2022 Week ' + weekNum}
-            </p>
+            {core.advice.kind === 'reviews_only'
+              ? 'Today\u2019s reviews alone are about as long as your usual session (' + core.advice.budget + ' min). New ' + items + ' can wait until tomorrow.'
+              : 'Today\u2019s plan is longer than your usual session (' + core.advice.budget + ' min). A lighter day is fine.'}
+            <div>
+              <button type="button" className="linkish" onClick={function() { core.setTodayOverride(core.advice.kind === 'reviews_only' ? 0 : 4); }}>
+                {core.advice.kind === 'reviews_only' ? 'Skip new ' + items + ' today' : 'Make today lighter'}</button>
+            </div>
           </div>
-          <span className="phase-indicator"
-            style={{background: phaseColors[phase] + '22', color: phaseColors[phase]}}>
-            {'Phase ' + phase + ': ' + phaseNames[phase]}
-          </span>
-        </div>
-
-        {/* Schedule indicator */}
-        {studyDay > 0 ? <div style={{display:'flex',alignItems:'center',gap:'6px',padding:'8px 12px',
-          background: scheduleColor + '11',borderRadius:'8px',margin:'8px 0',
-          border:'1px solid ' + scheduleColor + '33'}}>
-          <span>{scheduleIcon}</span>
-          <span style={{fontSize:'12px',fontWeight:600,color: scheduleColor}}>
-            {scheduleText}
-          </span>
-          <span style={{fontSize:'11px',color:'var(--text-muted)',marginLeft:'auto'}}>
-            {batchesCompleted + '/' + batches.length + ' batches \u2022 ' +
-            todayLearnCount + ' today'}
-          </span>
+        </div> : null}
+        {core.pace.today && core.pace.today.date === core.todayKey ? <div className="notice">
+          <Icon name="info" />
+          <div>{'Today only: ' + (core.pace.today.perDay === 0 ? 'no new ' + items : plural(core.pace.today.perDay, 'new ' + item)) + '. Your plan is unchanged.'}
+            <div><button type="button" className="linkish" onClick={function() { core.setTodayOverride(null); }}>Back to my usual plan</button></div>
+          </div>
         </div> : null}
 
-        <div className="stat-grid">
-          <div className="stat">
-            <div className="num">{totalLearned}</div>
-            <div className="label">{Item + 's learned'}</div>
+        <section className="card" aria-label="Today at a glance">
+          <div className="row between wrap">
+            <h2 style={{margin:0}}>Today at a glance</h2>
+            {estText && !future ? <span className="chip plain"><Icon name="clock" />{estText}</span> : null}
           </div>
-          <div className="stat">
-            <div className="num">{Math.round(totalLearned/totalW*100) + '%'}</div>
-            <div className="label">Overall progress</div>
+          {estText && !future ? <p className="tiny muted">{est.measured ? 'Time based on your own recent pace on this device.' : 'The time is a rough estimate until the app has seen a few of your sessions.'}</p> : null}
+          <ul className="plan-list">
+            {[reviewRow, newRow].map(function(r, i) {
+              return <li key={i}>
+                <span className={'plan-mark' + (r.done ? ' done' : '')}><Icon name={r.done ? 'check' : i === 0 ? 'repeat' : 'plus'} /></span>
+                <div className="grow">
+                  <div style={{fontWeight:600}}>{r.text}</div>
+                  {r.sub ? <div className="small muted">{r.sub}</div> : null}
+                </div>
+              </li>;
+            })}
+          </ul>
+          {statusLine && !future ? <p className="small muted" style={{marginTop:'8px'}}>{statusLine}
+            {plan.state === 'behind' ? <>{' '}<button type="button" className="linkish" style={{minHeight:'32px',padding:'0 2px'}}
+              onClick={function() { shell.onNavigate('settings'); }}>Adjust my pace</button></> : null}
+          </p> : null}
+        </section>
+
+        {savedPractice ? <div className="notice">
+          <Icon name="info" />
+          <div>{'Extra practice paused at card ' + (savedPractice.pos + 1) + ' of ' + savedPractice.keys.length + '.'}
+            <div className="row wrap">
+              <button type="button" className="linkish" onClick={function() { actions.resume('practice'); }}>Resume</button>
+              <button type="button" className="linkish" onClick={function() { core.discardSaved('practice'); }}>Discard</button>
+            </div>
           </div>
-        </div>
-
-        <div className="progress-bar" style={{height:'10px',marginBottom:'16px'}}
-          role="progressbar" aria-valuenow={totalLearned} aria-valuemin={0} aria-valuemax={totalW}
-          aria-label={totalLearned + ' of ' + totalW + ' ' + item + 's learned'}>
-          <div className="progress-fill"
-            style={{width: (totalLearned/totalW*100) + '%',
-              background:'linear-gradient(90deg,#27AE60,#2ECC71)'}} />
-        </div>
-
-        {/* Sunday rest suggestion (but still allow learning) */}
-        {isSunday ? <div className="sunday-banner">
-          <div className="icon">{'\uD83D\uDCA4'}</div>
-          <h2 style={{color:'var(--chip-text)',marginBottom:'8px'}}>Rest Day</h2>
-          <p style={{fontSize:'13px',color:'var(--text-muted)'}}>
-            Sunday is your rest day! But you can still learn if you want.
-          </p>
         </div> : null}
 
-        {today < startDate ? <div className="card card-accent">
-          <div className="empty-state">
-            <div className="icon">{'\uD83D\uDCC5'}</div>
-            <p>Your plan starts on {' '}
-              <strong>{formatDate(startDate)}</strong>
-            </p>
-            <p style={{fontSize:'12px',marginTop:'4px'}}>
-              Get your flashcard notebook ready!
-            </p>
-          </div>
-        </div> :
-
-        <>
-          {/* Daily Streak Widget */}
-          <div className="card" style={{
-            background: dailyStreak.status === 'danger' ? 'var(--danger-bg)' :
-              dailyStreak.status === 'warning' ? 'var(--warning-bg)' :
-              dailyStreak.studiedToday ? 'var(--success-bg)' : 'var(--card)',
-            borderColor: dailyStreak.status === 'danger' ? 'var(--danger)' :
-              dailyStreak.status === 'warning' ? 'var(--gold)' :
-              dailyStreak.studiedToday ? 'var(--sage)' : 'var(--border)',
-            padding: '16px', textAlign: 'center'
-          }}>
-            {/* Flame + streak count */}
-            <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:'8px',marginBottom:'12px'}}>
-              <span style={{fontSize:'32px'}}>
-                {dailyStreak.count > 0 ? '\uD83D\uDD25' : '\u2744\uFE0F'}
-              </span>
-              <span style={{fontSize:'28px',fontWeight:800,fontFamily:'Montserrat,sans-serif',
-                color: dailyStreak.count > 0 ? 'var(--accent)' : 'var(--text-faint)'}}>
-                {dailyStreak.count}
-              </span>
-              <span style={{fontSize:'14px',fontWeight:600,color:'var(--text-muted)'}}>
-                {dailyStreak.count === 1 ? 'day streak' : 'day streak'}
-              </span>
+        {!finished && chunk.length ? <section className="card" aria-label="Next lesson">
+          <div className="focus-row">
+            <div>
+              <p className="eyebrow">Next lesson</p>
+              <h3>{batchLabel(nextBatch)}</h3>
             </div>
-
-            {/* Warning/danger messages \u2014 ladder tightened 2026-07-20:
-                2 missed = yellow, 3 = red last-chance, 4+ = lost.
-                Concrete numbers (days missed, streak size) motivate
-                better than the old vague "at risk" copy. */}
-            {dailyStreak.status === 'warning' && !dailyStreak.studiedToday ? <div style={{
-              fontSize:'13px',color:'var(--accent)',fontWeight:600,marginBottom:'10px',
-              padding:'6px 12px',background:'var(--warning-bg)',borderRadius:'8px',border:'1px solid var(--card-border)'
-            }}>{'\u26A0\uFE0F ' + dailyStreak.realMissed + ' days missed \u2014 study today to keep your ' + dailyStreak.count + '-day streak!'}</div> : null}
-
-            {dailyStreak.status === 'danger' ? <div style={{
-              fontSize:'13px',color:'var(--danger)',fontWeight:600,marginBottom:'10px',
-              padding:'6px 12px',background:'var(--danger-bg)',borderRadius:'8px',border:'1px solid var(--danger-border)'
-            }}>{'\uD83D\uDEA8 Last chance! One more missed day and your ' + dailyStreak.count + '-day streak resets to zero.'}</div> : null}
-
-            {dailyStreak.status === 'lost' ? <div style={{
-              fontSize:'13px',color:'var(--text-muted)',marginBottom:'10px'
-            }}>{'Your streak has reset. Start again today \u2014 day 1 is the hardest, and you\u2019ve done it before.'}</div> : null}
-
-            {/* Weekly calendar */}
-            <div style={{display:'flex',justifyContent:'center',gap:'6px',marginBottom:'12px'}}>
-              {weekDays.map(function(wd, i) {
-                return <div key={i} style={{textAlign:'center',width:'32px'}}>
-                  <div style={{fontSize:'10px',color:'var(--text-faint)',marginBottom:'4px',fontWeight:600}}>{wd.label}</div>
-                  <div style={{
-                    width:'28px',height:'28px',borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',
-                    fontSize:'14px',margin:'0 auto',
-                    background: wd.studied ? 'var(--sage)' : wd.isToday ? 'var(--warning-bg)' : 'transparent',
-                    color: wd.studied ? '#fff' : 'var(--text-faint)',
-                    border: wd.isToday && !wd.studied ? '2px dashed var(--accent)' :
-                      wd.isPast && !wd.studied ? '1px solid var(--danger-tint)' : '1px solid transparent',
-                    fontWeight: wd.isToday ? 700 : 400
-                  }}>{wd.studied ? '\u2713' : wd.isPast && !wd.studied ? '\u2022' : ''}</div>
-                </div>;
-              })}
-            </div>
-
-            {/* Milestone progress */}
-            {dailyStreak.count > 0 ? (function() {
-              var milestones = [7, 14, 30, 60, 100, 365];
-              var next = milestones.find(function(m) { return m > dailyStreak.count; }) || 365;
-              var prev = milestones.filter(function(m) { return m <= dailyStreak.count; });
-              var prevM = prev.length > 0 ? prev[prev.length - 1] : 0;
-              var pct = Math.min(100, Math.round((dailyStreak.count - prevM) / (next - prevM) * 100));
-              return <div style={{marginTop:'4px'}}>
-                <div style={{display:'flex',justifyContent:'space-between',fontSize:'11px',color:'var(--text-faint)',marginBottom:'4px'}}>
-                  <span>{dailyStreak.count + ' days'}</span>
-                  <span>{'\uD83C\uDFC6 ' + next + ' days'}</span>
-                </div>
-                <div style={{height:'6px',background:'var(--border)',borderRadius:'3px',overflow:'hidden'}}>
-                  <div style={{height:'100%',width: pct + '%',
-                    background:'linear-gradient(90deg, var(--accent), var(--gold))',borderRadius:'3px',
-                    transition:'width 0.5s ease'}} />
-                </div>
-              </div>;
-            })() : null}
-
-            {/* Studied today confirmation */}
-            {dailyStreak.studiedToday ? <div style={{
-              fontSize:'12px',color:'var(--sage)',fontWeight:600,marginTop:'8px'
-            }}>{'\u2705 ' + todayLearnCount + ' batch' + (todayLearnCount > 1 ? 'es' : '') + ' learned today!'}</div> : null}
-          </div>
-
-          {/* Next batch to learn (always shown if available) */}
-          {hasNextBatch ? <div className="card card-accent">
-            {/* B-026: focus one Lektion. Courses with Lektionen/situations only \u2014 the 1500 course has none. */}
-            {labelByCat && cats && lektionStats ? <div className="focus-row">
-              {focusCat !== null && lektionStats[focusCat] ? <>
-                <span className="focus-pill">
-                  {'\uD83D\uDCCC Focus: ' + cats[focusCat] + ' \u00B7 ' +
-                    lektionStats[focusCat].done + '/' + lektionStats[focusCat].total + ' batches done'}
-                </span>
-                <button className="btn btn-secondary btn-sm"
-                  onClick={function() { setFocusCat(null); }}>Back to normal order</button>
-              </> : <>
-                <span className="focus-hint">Following the book order</span>
-                <select className="focus-select" value=""
-                  onChange={function(e) {
-                    var v = parseInt(e.target.value, 10);
-                    if (!isNaN(v)) setFocusCat(v);
-                  }}>
-                  <option value="">{'Focus on a ' + group + '\u2026'}</option>
-                  {cats.map(function(name, ci) {
+            {course.labelByCat && lektionStats ? (focusCat !== null && lektionStats[focusCat]
+              ? <button type="button" className="btn btn-secondary btn-sm" onClick={function() { setFocusCat(null); }}>Back to the normal order</button>
+              : <select aria-label={'Jump to a ' + course.groupLabel} value=""
+                  onChange={function(e) { var v = parseInt(e.target.value, 10); if (!isNaN(v)) setFocusCat(v); }}>
+                  <option value="">{'Jump to a ' + course.groupLabel + '\u2026'}</option>
+                  {course.cats.map(function(name, ci) {
                     var st = lektionStats[ci] || {total: 0, done: 0, next: null};
-                    // No batches of its own (Schritte's Anweisungen ride along in other batches)
                     if (!st.total) return null;
-                    var finished = st.next === null;
-                    return <option key={ci} value={ci} disabled={finished}>
-                      {name + ' (' + st.done + '/' + st.total + ')' + (finished ? ' \u2713' : '')}
+                    return <option key={ci} value={ci} disabled={st.next === null}>
+                      {name + ' (' + st.done + ' of ' + plural(st.total, 'lesson') + (st.next === null ? ', done' : '') + ')'}
                     </option>;
                   })}
-                </select>
-              </>}
-            </div> : null}
-            {/* Patterns course: reviews before new material (soft nudge, never a lock) */}
-            {reviewNudge && pendingReviews > 0 ? <p style={{fontSize:'12px',color:'var(--text-muted)',margin:'0 0 8px'}}>
-              {'💡 Recommended: finish your ' + pendingReviews + ' review' + (pendingReviews === 1 ? '' : 's') + ' first — old patterns stick when you revisit them before adding new ones.'}
-            </p> : null}
-            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-              <div>
-                <div className="review-type-label"
-                  style={{color:'var(--success)'}}>
-                  {todayLearnCount === 0 ? '\uD83C\uDF31 New ' + Item + 's' : '\uD83C\uDF31 Learn More'}
-                </div>
-                <strong>{batchLabel(nextBatch)}</strong>
-                <span style={{fontSize:'12px',color:'var(--text-muted)',marginLeft:'8px'}}>
-                  {batches[nextBatch-1].length + ' ' + item + 's'}
-                </span>
-              </div>
-              <button
-                className="btn btn-success btn-sm"
-                style={{width:'auto'}}
-                onClick={function() { startSession("learn", nextBatch); }}
-              >{todayLearnCount === 0 ? 'Start Learning' : 'Learn Next Batch'}</button>
-            </div>
-            <div className="word-list" style={{maxHeight:'100px',marginTop:'8px'}}>
-              {batches[nextBatch-1].map(function(wi, i) {
-                var wd = getWord(wi);
-                return <div className="word-row" key={i}>
-                  <span className={'tag ' + wd.typeClass}>{wd.type}</span>
-                  <strong>{wd.german}</strong>
-                  <span>{wd.english}</span>
-                </div>;
+                </select>) : null}
+          </div>
+          {focusCat !== null && lektionStats && lektionStats[focusCat] ? <p className="small muted">
+            {'You chose to focus on this ' + course.groupLabel + ': ' + lektionStats[focusCat].done + ' of ' + plural(lektionStats[focusCat].total, 'lesson') + ' done.'}
+          </p> : null}
+          <ul className="word-preview">
+            {(showAll ? chunk : chunk.slice(0, 4)).map(function(wi) {
+              var wd = course.getWord(wi);
+              return <li key={wi}>
+                <span className={'tag ' + wd.typeClass} style={{justifySelf:'start'}}>{String(wd.type).slice(0, 4)}</span>
+                <span className="w" lang={course.lang}>{wd.german}</span>
+                <span className="m">{wd.english}</span>
+              </li>;
+            })}
+          </ul>
+          {chunk.length > 4 ? <button type="button" className="linkish" aria-expanded={showAll} onClick={function() { setShowAll(!showAll); }}>
+            {showAll ? 'Show fewer' : 'Show all ' + chunk.length}</button> : null}
+          {course.isPattern && setCardMode ? <div style={{marginTop:'10px'}}>
+            <p className="small" style={{fontWeight:600,marginBottom:'6px'}}>How do you want to practise?</p>
+            <div className="mode-picker" role="group" aria-label="Practice mode">
+              {CARD_MODES.map(function(m) {
+                return <button type="button" key={m.id} className="choice" aria-pressed={cardMode === m.id}
+                  onClick={function() { setCardMode(m.id); }}>
+                  <strong>{m.label}</strong><span>{m.desc}</span>
+                </button>;
               })}
             </div>
-          </div> :
-
-          <div className="card" style={{background:'var(--warning-bg)'}}>
-            <span style={{color:'var(--warning-text)',fontWeight:600}}>
-              {'\uD83C\uDFC6 All ' + totalW + ' ' + item + 's introduced! Focus on reviews.'}
-            </span>
-          </div>}
-
-          {/* Reviews section — per-word based */}
-          {reviewsDue.length > 0 ? <div>
-            <h2 style={{marginTop:'16px'}}>
-              {'\uD83D\uDD04 ' + Item + 's Due for Review (' + reviewsDue.length + ')'}
-            </h2>
-            <div className="card" style={{padding:'14px'}}>
-              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-                <div>
-                  <div style={{fontSize:'14px',fontWeight:600,color:'var(--text)',marginBottom:'4px'}}>
-                    {reviewsDue.length + ' ' + item + (reviewsDue.length !== 1 ? 's' : '') + ' need review'}
-                  </div>
-                  <div style={{display:'flex',gap:'6px',flexWrap:'wrap'}}>
-                    {/* Group by stage */}
-                    {[1,2,3,4,5].map(function(stage) {
-                      var count = reviewsDue.filter(function(w) { return w.stage === stage; }).length;
-                      if (count === 0) return null;
-                      var stageInfo = MEMORY_STAGES[stage - 1];
-                      return <span key={stage} style={{
-                        fontSize:'11px',padding:'2px 8px',borderRadius:'10px',
-                        background: stageInfo.bg, color: stageInfo.color, fontWeight:600
-                      }}>{count + ' ' + stageInfo.name}</span>;
-                    })}
-                  </div>
-                </div>
-                <button
-                  className="btn btn-primary btn-sm"
-                  style={{width:'auto'}}
-                  onClick={function() { startSession("review", null, null); }}
-                >Review</button>
-              </div>
-            </div>
-          </div> : <div
-            className="card" style={{background:'var(--success-bg)',marginTop:'12px',textAlign:'center'}}>
-            <span style={{color:'var(--success)'}}>
-              {'\u2705 All reviews completed for today!'}
-            </span>
-          </div>}
-
-          {/* Exercise section */}
-          {totalLearned >= 5 ? <div className="card card-accent" style={{marginTop:'12px',
-            borderColor:'var(--brand)',background:'#324A8408'}}>
-            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-              <div>
-                <div className="review-type-label" style={{color:'var(--brand)'}}>
-                  {'\uD83C\uDFAF Practice Mode'}
-                </div>
-                <div style={{display:'flex',gap:'8px',flexWrap:'wrap',marginTop:'4px'}}>
-                  {exerciseStats.weak.length > 0 ? <span
-                    style={{fontSize:'11px',padding:'2px 8px',borderRadius:'8px',background:'#E74C3C18',color:'var(--danger)',fontWeight:600}}
-                  >{exerciseStats.weak.length + ' weak'}</span> : null}
-                  {exerciseStats.due.length > 0 ? <span
-                    style={{fontSize:'11px',padding:'2px 8px',borderRadius:'8px',background:'#D6763518',color:'var(--accent)',fontWeight:600}}
-                  >{exerciseStats.due.length + ' due'}</span> : null}
-                  {exerciseStats.neverPracticed.length > 0 ? <span
-                    style={{fontSize:'11px',padding:'2px 8px',borderRadius:'8px',background:'#324A8418',color:'var(--brand)',fontWeight:600}}
-                  >{exerciseStats.neverPracticed.length + ' new'}</span> : null}
-                  {exerciseStats.weak.length === 0 && exerciseStats.due.length === 0 && exerciseStats.neverPracticed.length === 0 ?
-                    <span
-                      style={{fontSize:'11px',padding:'2px 8px',borderRadius:'8px',background:'var(--sage-tint)',color:'var(--sage)',fontWeight:600}}
-                    >{'\u2705 All caught up!'}</span> : null}
-                </div>
-              </div>
-              <button
-                className="btn btn-sm"
-                disabled={exerciseLoading}
-                style={{width:'auto',background:'var(--brand)',color:'var(--on-tint)',border:'none'}}
-                onClick={startExercise}
-              >{exerciseLoading ? '\u2728 Generating...' : 'Exercise'}</button>
-            </div>
           </div> : null}
+        </section> : null}
 
-          {/* Goethe Sprechen drill (patterns course): its own card sets, outside batches and
-              reviews. Like the exam, the learner never picks the topic: one random draw per level and Teil. */}
-          {examSets && examSets.length ? <div className="card card-accent" style={{marginTop:'12px'}}>
-            <div className="review-type-label" style={{color:'var(--brand)'}}>
-              {'🎓 Goethe Sprechen — exam practice'}
+        <section className="card" aria-label="Streak">
+          <div className="row between wrap">
+            <div className="row">
+              <span className="plan-mark" style={dailyStreak.count > 0 ? {background:'var(--warning-bg)',color:'var(--warning-text)'} : undefined}><Icon name="flame" /></span>
+              <div>
+                <div style={{fontWeight:700,fontSize:'18px'}}>{plural(dailyStreak.count, 'day') + ' in a row'}</div>
+                <div className="small muted">{course.streakScope + '. Rest days do not break it.'}</div>
+              </div>
             </div>
+          </div>
+          {streakMsg ? <p className="small" style={{marginTop:'8px'}}>{streakMsg}</p> : null}
+          <div className="week-strip" role="list" aria-label="This week">
+            {weekDays.map(function(wd, i) {
+              var state = wd.studied ? 'studied' : wd.isRest ? 'rest day' : wd.isToday ? 'today, not yet' : wd.beforeStart || !wd.isPast ? '' : 'no study';
+              return <div className="week-day" role="listitem" key={i} aria-label={wd.name + (state ? ': ' + state : '')}>
+                <span aria-hidden="true">{wd.name.slice(0, 2)}</span>
+                <div className={'week-dot' + (wd.studied ? ' studied' : '') + (wd.isToday ? ' today' : '') + (wd.isRest && !wd.studied ? ' rest' : '')} aria-hidden="true">
+                  {wd.studied ? <Icon name="check" /> : wd.isRest ? <Icon name="moon" /> : null}
+                </div>
+              </div>;
+            })}
+          </div>
+        </section>
+
+        {reflectWeek ? <div className="notice info">
+          <Icon name="pencil" />
+          <div>
+            A two-minute look back at your week helps you plan the next one.
+            <div className="row wrap">
+              <button type="button" className="linkish" onClick={function() { shell.onNavigate('progress'); }}>Open the weekly reflection</button>
+              <button type="button" className="linkish" onClick={function() {
+                core.updateExtras(function(x) { return Object.assign({}, x, { reflectionSkipped: reflectWeek }); });
+              }}>Not this week</button>
+            </div>
+          </div>
+        </div> : null}
+
+        <section className="card" aria-label="More practice">
+          <h2 style={{marginTop:0}}>More practice <span className="chip plain">Optional</span></h2>
+          <ul className="plan-list">
+            {totalLearned >= 5 ? <li>
+              <span className="plan-mark"><Icon name="target" /></span>
+              <div className="grow">
+                <div style={{fontWeight:600}}>Exercises</div>
+                <div className="small muted">{[
+                  exerciseStats.weak.length ? exerciseStats.weak.length + ' need work' : '',
+                  exerciseStats.due.length ? exerciseStats.due.length + ' due' : '',
+                  exerciseStats.neverPracticed.length ? exerciseStats.neverPracticed.length + ' not tried yet' : '',
+                ].filter(Boolean).join(' · ') || 'All caught up'}</div>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={exerciseLoading} onClick={startExercise}>
+                {exerciseLoading ? 'Preparing\u2026' : 'Start'}</button>
+            </li> : null}
+            <li>
+              <span className="plan-mark"><Icon name="filter" /></span>
+              <div className="grow">
+                <div style={{fontWeight:600}}>Custom practice</div>
+                <div className="small muted">{'Pick your own ' + items + ' in Browse: difficult ones, favourites, one topic.'}</div>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={function() { shell.onNavigate('browse'); }}>Choose</button>
+            </li>
+          </ul>
+          {examSets && examSets.length ? <div style={{marginTop:'10px'}}>
+            <h3>Goethe Sprechen exam practice</h3>
+            <p className="small muted">A random card, as in the exam. It does not change your reviews.</p>
             {examSets.map(function(s) { return s.level; })
               .filter(function(lv, i, all) { return all.indexOf(lv) === i; })
               .map(function(level) {
@@ -369,29 +304,18 @@ export default React.memo(function Dashboard({
                       var pool = [];
                       examSets.forEach(function(s, si) { if (s.level === level && s.teil === teil) pool.push(si); });
                       if (!pool.length) return null;
-                      return <button key={teil} className="btn btn-sm btn-primary" style={{width:'auto'}}
+                      return <button type="button" key={teil} className="btn btn-sm btn-secondary"
                         onClick={function() { startExam(pool[Math.floor(Math.random() * pool.length)]); }}
-                      >{'🎲 Teil ' + teil + (teil === 2 ? ' · Ask and answer' : ' · Ask for something')}</button>;
+                      >{'Teil ' + teil + (teil === 2 ? ' · Ask and answer' : ' · Ask for something')}</button>;
                     })}
                   </div>
                 </div>;
               })}
           </div> : null}
+        </section>
 
-          {/* Behind schedule tip */}
-          {scheduleGap < -2 ? <div className="tip-box"
-            style={{background:'var(--danger-bg)',borderColor:'var(--danger-border)'}}>
-            <strong>{'\u26A0\uFE0F'} Catching up: </strong>
-            {"You're " + Math.abs(scheduleGap) + ' batch' + (Math.abs(scheduleGap) > 1 ? 'es' : '') + ' behind. Try learning 2-3 batches today to catch up! No pressure though \u2014 go at your own pace.'}
-          </div> :
-
-          /* Science tip — random on each page load */
-          <div className="tip-box" style={{marginTop:'16px'}}>
-            <strong>{'\uD83D\uDCA1'} </strong>
-            {SCIENCE_TIPS[tipIdx]}
-          </div>}
-        </>}
-      </div>
+        <p className="tip-box"><strong>Tip: </strong>{tip}</p>
+      </main>
     </div>
   );
 })

@@ -1,142 +1,171 @@
-import React from 'react';
-import { DUAL_CODING_TIPS, REVIEW_LABELS, REVIEW_METHODS } from '../lib/constants';
+import React, { useEffect } from 'react';
 import Flashcard from '../components/Flashcard';
 import ConfidenceButtons from '../components/ConfidenceButtons';
 import AiExplainBox from '../components/AiExplainBox';
-import PatternCard, { PatternNotes } from '../components/PatternCard';
+import PatternCard, { PatternNotes, effectiveMode } from '../components/PatternCard';
+import Icon from '../components/Icon';
 import { explainOptsFor } from '../lib/api';
+import { capitalize, pluralWord } from '../lib/text';
+
+export var CARD_MODES = [
+  { id: 'speak', label: 'Speak', icon: 'speak', desc: 'See the situation, say it in German, then check.' },
+  { id: 'listen', label: 'Listen', icon: 'ear', desc: 'Hear the German first and work out what it means.' },
+  { id: 'respond', label: 'Respond', icon: 'reply', desc: 'Hear a question and answer it out loud.' },
+];
 
 export default React.memo(function SessionView({
-  sessionWords, sessionType, currentIdx, flipped, setFlipped,
-  streak, rateWord, onNextExamCard, setView,
-  wordImage, imageLoading, wordIPA, wordDefinition, defImage, wordExtras, progress,
-  aiExplanation, aiLoading, aiError, aiSaveStatus,
-  setAiExplanation, setAiLoading, setAiError, setAiSaveStatus,
-  hideAiExplain, lang, emojis, vietnameseDef, onGenerateImage, direction
-}) {
+  core, course, actions, prefs, media, ai, sessionWords, sessionType, currentIdx,
+  flipped, setFlipped, rated, onNextExamCard, progress, cardMode, setCardMode, batchLabel,
+  vietnameseDef, hideAiExplain
+}: any) {
   var w = sessionWords[currentIdx];
-  // Sentence-pattern course rows carry meta (see patterns-a1-data.ts)
   var isPattern = !!(w && w.meta && w.meta.pattern);
-  var tip = DUAL_CODING_TIPS[currentIdx % DUAL_CODING_TIPS.length];
-  var isLearn = sessionType.type === "learn";
-  // Opened from an exercise link in a separate tab: view-only, no rating, so
-  // this tab never writes progress that the exercise tab would then overwrite.
-  var isLookup = sessionType.type === "lookup";
-  // Goethe Sprechen drill: no rating or scheduling, just the next card.
-  var isExam = sessionType.type === "exam";
-  var reviewInterval = sessionType.interval;
+  var kind = sessionType.type;
+  var isExam = kind === 'exam';
+  var isLookup = kind === 'lookup';
+  var isView = !rated;
+  var total = sessionWords.length;
+  var key = w.key !== undefined ? w.key : (w.idx >= 0 ? course.keyFor(w.idx) : null);
+  var extras = core.extras;
+  var note = key !== null && extras.notes[key] ? extras.notes[key].text : '';
+  var ov = key !== null ? extras.imageOverrides[key] : null;
+  var wordImage = ov && ov.none ? null : ov && ov.url ? { url: ov.url } : media.wordImage;
+  var itemLabel = course.itemLabel;
+
+  var title = isExam ? sessionType.title
+    : kind === 'learn' ? (batchLabel(sessionType.batchIdx) || 'New ' + pluralWord(2, itemLabel))
+    : kind === 'review' ? 'Review'
+    : kind === 'custom' ? (sessionType.title || 'Extra practice')
+    : capitalize(itemLabel) + ' card';
+
+  function flip() { setFlipped(!flipped); }
+
+  // Keyboard: Enter / Space show the answer, 1-4 rate once it is showing.
+  // Typing in a field and pressing a focused button keep their normal meaning.
+  useEffect(function() {
+    function onKey(e) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      var t = e.target as HTMLElement;
+      var tag = t && t.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+      if (e.key >= '1' && e.key <= '4') {
+        if (flipped && rated) { e.preventDefault(); core.rate(parseInt(e.key, 10)); }
+        return;
+      }
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY') return;
+        var btn = document.querySelector('[data-flip]') as HTMLElement | null;
+        if (btn) { e.preventDefault(); btn.click(); }
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return function() { window.removeEventListener('keydown', onKey); };
+  }, [flipped, rated, core.rate]);
+
+  // After a rating the button that had focus is gone: put focus on the new
+  // card's "show" button so the keyboard keeps working, without stealing it
+  // from anything the learner deliberately focused.
+  useEffect(function() {
+    var a = document.activeElement;
+    if (a && a !== document.body && document.body.contains(a)) return;
+    var btn = document.querySelector('[data-flip]') as HTMLElement | null;
+    if (btn) btn.focus({ preventScroll: true });
+  }, [currentIdx, flipped]);
+
+  var pct = Math.round(currentIdx / total * 100);
+  var wp = key !== null ? progress[key] : null;
 
   return (
     <div className="app">
-      <div className="session-header">
-        <button onClick={function() { setView(sessionType.type === 'browse' ? 'browse' : 'dashboard'); }}>{'\u2190'} Back</button>
-        <span style={{fontSize:'13px',fontWeight:600}}>
-          {/* Patterns, en->de: the German is the answer — title with the situation instead */}
-          {isExam ? sessionType.title
-            : sessionType.type === 'browse' || isLookup ? (isPattern && direction !== 'de-en' && !w.meta.listenOnly ? w.cat : w.german)
-            : isLearn ? 'Learn Batch ' + sessionType.batchIdx
-            : sessionType.type === 'review' && !sessionType.batchIdx ? 'Review'
-            : REVIEW_LABELS[reviewInterval] + ' (Batch ' + sessionType.batchIdx + ')'}
+      <header className="session-header">
+        <button type="button" onClick={actions.leave}
+          aria-label={rated ? 'Exit. Your place is saved.' : 'Back'}>
+          <Icon name="back" /><span>{rated ? 'Exit' : 'Back'}</span>
+        </button>
+        <h1 className="title" style={{color:'#fff',margin:0,fontFamily:'inherit'}}>{title}</h1>
+        <span className="count" aria-label={'Card ' + (currentIdx + 1) + ' of ' + total}>
+          {(currentIdx + 1) + ' / ' + total}
         </span>
-        <span style={{fontSize:'12px'}}>
-          {(currentIdx + 1) + '/' + sessionWords.length}
-        </span>
-      </div>
+      </header>
 
-      <div className="content session-content">
-        <div className="progress-bar">
-          <div className="progress-fill"
-            style={{width: ((currentIdx)/sessionWords.length*100) + '%', background:'var(--success)'}} />
+      <main className="content session-content">
+        <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={currentIdx}
+          aria-label={currentIdx + ' of ' + total + ' done'}>
+          <div className="progress-fill" style={{width: pct + '%'}} />
         </div>
 
-        {streak >= 3 ? <div style={{textAlign:'center',fontSize:'12px',color:'var(--warning)',fontWeight:600,margin:'4px 0'}}>
-          {'\uD83D\uDD25 ' + streak + (isPattern ? ' in a row!' : ' word streak!')}
-        </div> : null}
+        {kind === 'custom' ? <p className="small muted center">
+          Extra practice. It is recorded, but it does not change your review dates.
+        </p> : null}
 
-        {isPattern ? <PatternCard
-          word={w}
-          flipped={flipped}
-          onFlip={function() { setFlipped(!flipped); }}
-          direction={direction}
-        /> : <Flashcard
-          word={w}
-          flipped={flipped}
-          onFlip={function() { setFlipped(!flipped); }}
-          wordIPA={wordIPA}
-          wordDefinition={wordDefinition}
-          defImage={defImage}
-          wordExtras={wordExtras}
-          progress={progress}
-          wordImage={wordImage}
-          imageLoading={imageLoading}
-          emojis={emojis}
-          lang={lang}
-          vietnameseDef={vietnameseDef}
-          onGenerateImage={onGenerateImage}
-        />}
-
-        {isLearn && !flipped && !isPattern ? <div className="dual-coding-prompt">
-          <strong>{'\uD83C\uDFA8'} Dual Coding: </strong>{tip}
+        {isPattern && setCardMode && !isExam && !w.meta.listenOnly ? <div className="seg-toggle" role="group" aria-label="Practice mode" style={{marginTop:'10px'}}>
+          {CARD_MODES.map(function(m) {
+            return <button type="button" key={m.id} className={cardMode === m.id ? 'active' : ''}
+              aria-pressed={cardMode === m.id} title={m.desc}
+              onClick={function() {
+                setCardMode(m.id); if (flipped) setFlipped(false);
+                // Keep the keyboard flow: Enter should now reveal the card, not re-press this button.
+                setTimeout(function() { var f = document.querySelector('[data-flip]') as HTMLElement | null; if (f) f.focus(); }, 60);
+              }}>{m.label}</button>;
+          })}
         </div> : null}
+        {isPattern && cardMode === 'respond' && effectiveMode(w, cardMode) === 'speak' ? <p className="small muted center" style={{marginTop:'6px'}}>
+          This one is a single sentence, so it is shown as a speaking card.
+        </p> : null}
 
-        {/* Word image (front side) */}
-        {!flipped && !isPattern ? <div className="word-image-container">
-          {imageLoading ? <div style={{textAlign:'center',color:'var(--text-faint)',padding:'20px',fontSize:'12px'}}>
-            <div className="spinner" style={{width:'24px',height:'24px',margin:'0 auto 8px'}}></div>
-            {imageLoading === 'generating' ? 'Đang tạo ảnh…' : 'Đang tìm ảnh…'}
-          </div> : null}
-          {wordImage ? <div>
-            <img src={wordImage.url} alt={w.english} className="word-image"
-              style={{borderRadius:'12px',maxHeight:'200px',objectFit:'contain',background:'var(--card)'}} />
-          </div> : null}
-          {!imageLoading && !wordImage ? <div style={{textAlign:'center',fontSize:'48px',padding:'20px'}}>
-            {/* Per-word emoji from the emojis prop; the old global
-                WORD_EMOJIS check never resolved in module scope, so
-                every word showed the generic book fallback. */}
-            {(emojis && emojis[w.idx]) || '\uD83D\uDCDA'}
-          </div> : null}
-        </div> : null}
-
-        {!isLearn && !flipped && reviewInterval ? <div className="tip-box">
-          <strong>{'\uD83C\uDFAF'} Method: </strong>{REVIEW_METHODS[reviewInterval]}
-        </div> : null}
+        {isPattern ? <PatternCard word={w} flipped={flipped} onFlip={flip} mode={cardMode} turnKey={currentIdx} />
+          : <Flashcard
+              word={w} flipped={flipped} onFlip={flip}
+              mode={kind === 'review' || kind === 'custom' ? 'review' : 'learn'}
+              wordIPA={media.wordIPA} defImage={ov ? null : media.defImage} wordExtras={media.wordExtras}
+              progress={progress} wordImage={wordImage} imageLoading={ov ? false : media.imageLoading}
+              lang={course.lang} vietnameseDef={vietnameseDef}
+              onGenerateImage={course.hasImages && !ov ? media.onGenerateImage : null}
+              showImages={prefs.images && course.hasImages !== false}
+              hintShown={core.hintUsed} onHint={rated ? function() { core.setHintUsed(true); } : null}
+              note={note}
+            />}
 
         {flipped ? <>
           {isPattern ? <PatternNotes word={w} /> : null}
-          {isLearn && isPattern ? <div className="dual-coding-prompt">
-            <strong>{'\uD83D\uDDE3\uFE0F'} Say it about you: </strong>
-            {'swap in your own words and say the whole sentence out loud, twice.'}
-          </div> : isLearn ? <div className="dual-coding-prompt">
-            <strong>{'\u270D\uFE0F'} Elaboration: </strong>
-            {'Create a personal sentence using "'}<em>{w.german}</em>
-            {'" connected to your own life.'}
-          </div> : null}
-          {isExam ? <button className="btn btn-primary" style={{display:'flex',margin:'14px auto'}} onClick={onNextExamCard}>
-            {currentIdx < sessionWords.length - 1 ? 'Next card →' : 'Finish'}
-          </button> : isLookup ? <p style={{textAlign:'center',fontSize:'12px',color:'var(--text-muted)',margin:'8px 0'}}>
-            Close this tab to return to your exercise.
-          </p> : <>
-            <p style={{textAlign:'center',fontSize:'12px',color:'var(--text-muted)',margin:'8px 0'}}>
-              How well did you know this?
-            </p>
-            <ConfidenceButtons onRate={rateWord} />
-          </>}
+          {isPattern && note ? <div className="pattern-note"><strong>Your note: </strong>{note}</div> : null}
+          {kind === 'learn' ? <p className="fc-invite">
+            {isPattern ? 'Make it yours: swap in your own words and say the whole sentence out loud.'
+              : <>Make it yours: say one sentence about your own life with <em lang={course.lang}>{w.german}</em>.</>}
+          </p> : null}
 
-          {!hideAiExplain ? <AiExplainBox
-            word={w}
-            aiExplanation={aiExplanation}
-            aiLoading={aiLoading}
-            aiError={aiError}
-            aiSaveStatus={aiSaveStatus}
-            setAiExplanation={setAiExplanation}
-            setAiLoading={setAiLoading}
-            setAiError={setAiError}
-            setAiSaveStatus={setAiSaveStatus}
-            lang={lang}
-            explainOpts={explainOptsFor(w.meta)}
-          /> : null}
+          {isExam ? <button type="button" className="btn btn-primary" style={{margin:'14px 0'}} onClick={onNextExamCard}>
+            {currentIdx < total - 1 ? 'Next card' : 'Finish'}
+          </button> : isLookup ? <p className="center muted" style={{margin:'12px 0'}}>
+            Close this tab to return to your exercise.
+          </p> : isView ? <p className="center muted small" style={{margin:'12px 0'}}>
+            Just looking: nothing is recorded from here.
+          </p> : <>
+            <p className="rate-q" id="rate-q">How well did you remember it?</p>
+            <ConfidenceButtons onRate={core.rate} wp={wp} todayKey={core.todayKey} kind={kind} />
+          </>}
         </> : null}
-      </div>
+
+        {rated ? <div className="session-foot">
+          {core.canUndo ? <button type="button" className="linkish" onClick={function() { core.undo(); }}>
+            <Icon name="undo" />Undo last answer</button> : <span />}
+          {core.streakInRow >= 3 ? <span className="chip sage" role="status">
+            {core.streakInRow + ' in a row'}</span> : null}
+        </div> : null}
+
+        {flipped && !hideAiExplain ? <details className="more" open={!!ai.aiExplanation}>
+          <summary>{isPattern ? 'More ways to say it' : 'Explanation and examples'}</summary>
+          <div className="more-body">
+            <AiExplainBox
+              word={w}
+              aiExplanation={ai.aiExplanation} aiLoading={ai.aiLoading} aiError={ai.aiError} aiSaveStatus={ai.aiSaveStatus}
+              setAiExplanation={ai.setAiExplanation} setAiLoading={ai.setAiLoading}
+              setAiError={ai.setAiError} setAiSaveStatus={ai.setAiSaveStatus}
+              lang={course.lang} explainOpts={explainOptsFor(w.meta)}
+            />
+          </div>
+        </details> : null}
+      </main>
     </div>
   );
 })

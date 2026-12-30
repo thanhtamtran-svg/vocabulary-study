@@ -9,7 +9,10 @@ export function loadState(key?: string) {
 }
 
 export function saveState(state, key?: string) {
+  // Returns false when the browser refused the write (storage full, private
+  // mode). The previous saved copy is left untouched in that case.
   try {
     localStorage.setItem(key || STORAGE_KEY, JSON.stringify(state));
-  } catch(e) { console.warn('Save failed', e); }
+    return true;
+  } catch(e) { return false; }
 }

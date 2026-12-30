@@ -1,40 +1,39 @@
-import React, { useEffect } from 'react';
+import React from 'react';
+import { previewNextReview } from '../lib/review';
 
-export default function ConfidenceButtons({ onRate }) {
-  // Number key shortcuts 1-4
-  useEffect(function() {
-    function handleKeyDown(e) {
-      if (e.key === '1') { e.preventDefault(); onRate(1); }
-      else if (e.key === '2') { e.preventDefault(); onRate(2); }
-      else if (e.key === '3') { e.preventDefault(); onRate(3); }
-      else if (e.key === '4') { e.preventDefault(); onRate(4); }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return function() { window.removeEventListener('keydown', handleKeyDown); };
-  }, [onRate]);
+// The four answers. The stored values (1-4) are unchanged from the earlier
+// "No idea / Partial / Slow / Instant" buttons, so old history keeps its meaning.
+export var RATINGS = [
+  { conf: 1, label: 'Again', desc: "I couldn't recall it" },
+  { conf: 2, label: 'Hard', desc: 'Recalled with real effort' },
+  { conf: 3, label: 'Good', desc: 'Recalled after a moment' },
+  { conf: 4, label: 'Easy', desc: 'Knew it straight away' },
+];
+export function ratingLabel(conf: number) {
+  var r = RATINGS.filter(function(x) { return x.conf === conf; })[0];
+  return r ? r.label : '';
+}
 
+// "Next review" under a button is the real result of the app's schedule for
+// that answer (lib/review.previewNextReview). When two answers lead to the
+// same day the buttons say so honestly; extra practice shows no date at all
+// because it does not move the schedule.
+export default function ConfidenceButtons({ onRate, wp, todayKey, kind }:
+  { onRate: (c: number) => void; wp?: any; todayKey?: string; kind?: string }) {
+  var scheduled = kind === 'learn' || kind === 'review';
   return (
-    <div className="confidence-btns">
-      <button className="conf-btn conf-1"
-        aria-label="No idea - confidence 1"
-        onClick={function(e) { e.stopPropagation(); onRate(1); }}>
-        {'\u274C'}<br />No idea
-      </button>
-      <button className="conf-btn conf-2"
-        aria-label="Partial - confidence 2"
-        onClick={function(e) { e.stopPropagation(); onRate(2); }}>
-        {'\uD83E\uDD14'}<br />Partial
-      </button>
-      <button className="conf-btn conf-3"
-        aria-label="Slow recall - confidence 3"
-        onClick={function(e) { e.stopPropagation(); onRate(3); }}>
-        {'\uD83D\uDE10'}<br />Slow
-      </button>
-      <button className="conf-btn conf-4"
-        aria-label="Instant recall - confidence 4"
-        onClick={function(e) { e.stopPropagation(); onRate(4); }}>
-        {'\u2705'}<br />Instant
-      </button>
+    <div className="confidence-btns" role="group" aria-label="How well did you remember it?">
+      {RATINGS.map(function(r) {
+        var next = scheduled && todayKey ? previewNextReview(wp, r.conf, todayKey, kind) : null;
+        var nextText = next ? (next.days === 1 ? 'Next review: tomorrow' : 'Next review: in ' + next.days + ' days') : null;
+        return <button key={r.conf} type="button" className={'conf-btn conf-' + r.conf}
+          aria-label={r.label + '. ' + r.desc + '.' + (nextText ? ' ' + nextText + '.' : '')}
+          onClick={function() { onRate(r.conf); }}>
+          <span className="lbl">{r.label}<span className="key" aria-hidden="true">{r.conf}</span></span>
+          <span className="desc">{r.desc}</span>
+          {nextText ? <span className="next">{nextText}</span> : null}
+        </button>;
+      })}
     </div>
   );
 }

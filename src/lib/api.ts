@@ -262,3 +262,25 @@ export async function clearExplanation(word, lang?, opts?: ExplainOpts) {
     return false;
   }
 }
+
+// Which words already have a picture in the shared library. Reads only the
+// word column (no image data), a page at a time. Used by the picture manager
+// to list what is missing; it never creates or uploads anything.
+export async function fetchImageWordList(): Promise<Set<string> | null> {
+  var out = new Set<string>();
+  try {
+    for (var offset = 0; offset < 20000; offset += 1000) {
+      var res = await fetch(SUPABASE_URL + '/rest/v1/vocab_images?select=word&order=word&limit=1000&offset=' + offset, {
+        headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY }
+      });
+      if (!res.ok) return null;
+      var rows = await res.json();
+      if (!Array.isArray(rows)) return null;
+      rows.forEach(function(r) { if (r && r.word) out.add(String(r.word)); });
+      if (rows.length < 1000) break;
+    }
+    return out;
+  } catch (e) {
+    return null;
+  }
+}

@@ -1,4 +1,5 @@
 import { SUPABASE_URL } from './supabase';
+import { sweepUndone } from './undone';
 import { isIndexKeyedProgress, migrateProgressToStringKeys, migrateExerciseProgressToStringKeys } from './progress';
 
 var SYNC_URL = SUPABASE_URL + '/functions/v1/sync-progress';
@@ -91,22 +92,65 @@ export function mergeProgress(local, remote) {
   };
   var merged = {...local};
   Object.keys(remote).forEach(function(k) {
-    if (!merged[k]) { merged[k] = remote[k]; return; }
-    var lReviews = merged[k].reviews || [];
-    var rReviews = remote[k].reviews || [];
-    var allReviews = lReviews.slice();
-    rReviews.forEach(function(rr) {
-      var dup = allReviews.some(function(lr) { return lr.date === rr.date && lr.type === rr.type; });
-      if (!dup) allReviews.push(rr);
-    });
-    merged[k] = {
-      learned: merged[k].learned || remote[k].learned,
-      confidence: Math.max(merged[k].confidence || 0, remote[k].confidence || 0),
-      lastReview: pickLater(merged[k].lastReview, remote[k].lastReview),
-      reviews: allReviews
-    };
+    if (!merged[k]) { merged[k] = sweepUndone(remote[k]); return; }
+    merged[k] = mergeWord(merged[k], remote[k], pickLater);
   });
   return merged;
+}
+
+// Latest date among the ratings that drive the schedule.
+function lastScheduledDate(reviews) {
+  var last = '';
+  (reviews || []).forEach(function(r) {
+    if (r && (r.type === 'learn' || r.type === 'review') && r.date > last) last = r.date;
+  });
+  return last;
+}
+
+function mergeWord(l, r, pickLater) {
+  // Tombstones (2026-12, Undo): a rating the learner took back carries its
+  // record id in `undone`. The cloud only ever ADDS reviews, so without this
+  // an undone rating would come straight back on the next pull.
+  var undone = (l.undone || []).concat((r.undone || []).filter(function(x) { return (l.undone || []).indexOf(x) === -1; }));
+  var alive = function(rv) { return !rv || !rv.rid || undone.indexOf(rv.rid) === -1; };
+  var allReviews = (l.reviews || []).filter(alive);
+  (r.reviews || []).filter(alive).forEach(function(rr) {
+    var dup = allReviews.some(function(lr) { return lr.date === rr.date && lr.type === rr.type; });
+    if (!dup) allReviews.push(rr);
+  });
+  // Unknown fields survive the merge (local wins), mirroring the server.
+  var out = Object.assign({}, r, l, {
+    learned: l.learned || r.learned,
+    confidence: Math.max(l.confidence || 0, r.confidence || 0),
+    lastReview: pickLater(l.lastReview, r.lastReview),
+    reviews: allReviews
+  });
+  // A word only ever practised (never rated in a lesson) has no confidence;
+  // do not invent a 0 for it, or importing the same backup twice would differ.
+  if (l.confidence === undefined && r.confidence === undefined) delete out.confidence;
+  if (l.learned === undefined && r.learned === undefined) delete out.learned;
+  if (out.lastReview === undefined) delete out.lastReview;
+  // Correct exercise answers feed the memory stage; before 2026-12 a merge
+  // dropped the counter whenever a word existed on both sides.
+  var ec = Math.max(l.exerciseCorrect || 0, r.exerciseCorrect || 0);
+  if (ec) out.exerciseCorrect = ec; else delete out.exerciseCorrect;
+  if (undone.length) {
+    out.undone = undone.slice(-12);
+    // The side holding the tombstone already restored the word's schedule
+    // fields; the other side still reflects the undone rating. Trust the
+    // other side only if it has a newer surviving rating of its own.
+    var knower = (l.undone && l.undone.length) ? l : r;
+    var other = knower === l ? r : l;
+    var otherLast = lastScheduledDate((other.reviews || []).filter(alive));
+    if (!otherLast || (knower.lastReview && otherLast <= knower.lastReview)) {
+      ['learned', 'confidence', 'lastReview'].forEach(function(f) {
+        if (knower[f] === undefined) delete out[f]; else out[f] = knower[f];
+      });
+    }
+  } else {
+    delete out.undone;
+  }
+  return out;
 }
 
 function authHeaders() {
@@ -145,4 +189,30 @@ export async function cloudPush(email, state, lang) {
   } catch (e) {
     return false;
   }
+}
+
+// Does `incoming` know something `local` does not? Used when another tab of
+// the same browser saved progress: merging only on real news keeps two open
+// tabs from re-saving each other's copy forever.
+export function progressHasNews(local, incoming) {
+  var l = local || {}, inc = incoming || {};
+  for (var k in inc) {
+    var iw = inc[k];
+    if (!iw) continue;
+    var lw = l[k];
+    if (!lw) return true;
+    var lUndone = lw.undone || [];
+    var iUndone = iw.undone || [];
+    for (var u = 0; u < iUndone.length; u++) if (lUndone.indexOf(iUndone[u]) === -1) return true;
+    if (iw.learned && !lw.learned && !lUndone.length) return true;
+    var lr = lw.reviews || [], ir = iw.reviews || [];
+    for (var i = 0; i < ir.length; i++) {
+      var r = ir[i];
+      if (!r) continue;
+      if (r.rid && lUndone.indexOf(r.rid) !== -1) continue;
+      var known = lr.some(function(x) { return x && ((r.rid && x.rid === r.rid) || (x.date === r.date && x.type === r.type)); });
+      if (!known) return true;
+    }
+  }
+  return false;
 }
