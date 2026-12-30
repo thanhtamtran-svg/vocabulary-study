@@ -29,6 +29,7 @@ function withoutRetired<T>(extras: T): T {
 export function buildBackup(o: {
   course: string; startDate: string; started: boolean; progress; exerciseProgress;
   todayCompleted; completedDate: string; studyDates: string[]; extras: Extras; now: Date;
+  habit?: any;   // the streak ledger (breaks, rest-day changes, finished day plans); shared by all courses
 }) {
   return {
     backupVersion: BACKUP_VERSION,
@@ -41,6 +42,7 @@ export function buildBackup(o: {
     completedDate: o.completedDate,
     studyDates: o.studyDates || [],
     extras: withoutRetired(o.extras),
+    habit: o.habit || undefined,
     exportDate: o.now.toISOString(),
   };
 }
@@ -49,6 +51,7 @@ export type ParsedBackup = {
   version: number; course: string | null; startDate: string | null; started: boolean;
   progress; exerciseProgress; todayCompleted; completedDate: string | null;
   studyDates: string[]; extras: Extras | null; wordCount: number;
+  habit: any | null;   // absent in backups made before the streak system
 };
 
 // Throws Error('…') with a learner-readable message when the file is not a
@@ -74,6 +77,7 @@ export function parseBackup(text: string): ParsedBackup {
     completedDate: okDate(data.completedDate),
     studyDates: Array.isArray(data.studyDates) ? data.studyDates.filter(okDate) : [],
     extras: data.extras ? withoutRetired(normalizeExtras(data.extras)) : null,
+    habit: data.habit && typeof data.habit === 'object' && !Array.isArray(data.habit) ? data.habit : null,
     wordCount: Object.keys(data.progress).filter(function(k) { return data.progress[k] && data.progress[k].learned; }).length,
   };
 }

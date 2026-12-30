@@ -19,18 +19,21 @@ export const SESSION_VERSION = 1;
 // learn / review feed the spaced-repetition schedule. custom (Custom Practice)
 // and browse (a card opened from Browse) are extra practice: they are logged
 // as 'practice' and never complete a group or push a review date back.
-export type SessionKind = 'learn' | 'review' | 'custom' | 'browse';
+// quick (Quick Practice) mixes both: each card says which it is (session.types).
+export type SessionKind = 'learn' | 'review' | 'custom' | 'browse' | 'quick';
 
 export type SessionAnswer = {
   pos: number; key: string; conf: number; at: number;
   // What the word looked like before this session touched it — undo restores it.
   prev: { had: boolean; learned?: boolean; confidence?: number; lastReview?: string };
   hint?: boolean;
+  type?: string;             // record type this answer was saved as ('review' | 'practice' | 'learn')
 };
 
 export type CardSession = {
   v: number; id: string; kind: SessionKind;
   keys: string[];            // progress keys of the cards, in order
+  types?: string[];          // quick sessions: 'review' (due, moves the schedule) or 'practice', per card
   pos: number;               // index of the next card to rate
   answers: SessionAnswer[];
   startedAt: number; updatedAt: number;
@@ -60,7 +63,7 @@ var MAX_TOMBSTONES = 12;
 
 // Rate the card at session.pos. Returns null if there is no card there
 // (already finished) so a stray second tap is a no-op.
-export function applyRating(progress, s: CardSession, conf: number, ctx: { todayKey: string; now: number; hint?: boolean; skill?: string }) {
+export function applyRating(progress, s: CardSession, conf: number, ctx: { todayKey: string; now: number; hint?: boolean; skill?: string; type?: string }) {
   if (!s || s.done || s.pos >= s.keys.length) return null;
   var pos = s.pos, key = s.keys[pos], rid = s.id + ':' + pos;
   var before = progress[key];
@@ -71,7 +74,10 @@ export function applyRating(progress, s: CardSession, conf: number, ctx: { today
   var snapshot = earlier ? earlier.prev : {
     had: !!before, learned: prev.learned, confidence: prev.confidence, lastReview: prev.lastReview,
   };
-  var type = recordType(s.kind);
+  // A card rated twice in one session keeps the classification of its first
+  // rating: by then its own earlier answer has changed what "due" means.
+  var type = earlier && earlier.type ? earlier.type : ctx.type || (s.types && s.types[pos]) || recordType(s.kind);
+  var sched = type === 'learn' || type === 'review';
   var rec: any = { date: ctx.todayKey, conf: conf, type: type, rid: rid, at: ctx.now };
   if (ctx.hint) rec.hint = true;
   // What the learner actually did on this card ('speak' | 'listen' |
@@ -79,7 +85,7 @@ export function applyRating(progress, s: CardSession, conf: number, ctx: { today
   if (ctx.skill) rec.skill = ctx.skill;
   var reviews = (prev.reviews || []).filter(function(r) { return !r || r.rid !== rid; }).concat([rec]);
   var next = Object.assign({}, prev, { reviews: reviews });
-  if (scheduledKind(s.kind)) {
+  if (sched) {
     next.learned = true;
     next.confidence = conf;
     next.lastReview = ctx.todayKey;
@@ -88,7 +94,7 @@ export function applyRating(progress, s: CardSession, conf: number, ctx: { today
     next.undone = next.undone.filter(function(x) { return x !== rid; });
     if (!next.undone.length) delete next.undone;
   }
-  var answer: SessionAnswer = { pos: pos, key: key, conf: conf, at: ctx.now, prev: snapshot };
+  var answer: SessionAnswer = { pos: pos, key: key, conf: conf, at: ctx.now, prev: snapshot, type: type };
   if (ctx.hint) answer.hint = true;
   var answers = s.answers.filter(function(a) { return a.pos !== pos; }).concat([answer]);
   var nextPos = pos + 1;
@@ -111,7 +117,7 @@ export function undoRating(progress, s: CardSession, now: number) {
   var cur = progress[key] || {};
   var next: any = Object.assign({}, cur);
   next.reviews = (cur.reviews || []).filter(function(r) { return !r || r.rid !== rid; });
-  if (scheduledKind(s.kind)) {
+  if (answer.type ? answer.type !== 'practice' : scheduledKind(s.kind)) {
     ['learned', 'confidence', 'lastReview'].forEach(function(f) {
       if (answer.prev[f] === undefined) delete next[f]; else next[f] = answer.prev[f];
     });
@@ -139,7 +145,7 @@ export function validateSession(raw, hasKey: (key: string) => boolean): CardSess
   if (raw.done || raw.pos >= raw.keys.length) return null;
   if (!raw.keys.every(function(k) { return typeof k === 'string' && hasKey(k); })) return null;
   if (!Array.isArray(raw.answers)) return null;
-  if (['learn', 'review', 'custom', 'browse'].indexOf(raw.kind) === -1) return null;
+  if (['learn', 'review', 'custom', 'browse', 'quick'].indexOf(raw.kind) === -1) return null;
   return raw as CardSession;
 }
 

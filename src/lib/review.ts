@@ -33,6 +33,16 @@ export function computeReviewsDue(progress, today: Date, resolve: (key: string) 
   return due;
 }
 
+// Is this one item due on `today`? Same rule as the list above, for a single
+// card (Quick Practice re-checks it at the moment of rating).
+export function isDueOn(wpRaw, today: Date) {
+  var wp = sweepUndone(wpRaw);
+  if (!wp || !wp.learned || !wp.lastReview) return false;
+  var stage = getMemoryStage(wp);
+  if (stage === 0) return false;
+  return Math.round((today.getTime() - parseDate(wp.lastReview).getTime()) / 86400000) >= getReviewInterval(stage);
+}
+
 // The five things the Home screen must tell apart:
 //   none        nothing has a review scheduled yet (nothing practised)
 //   due         reviews are waiting (some may be from earlier days)

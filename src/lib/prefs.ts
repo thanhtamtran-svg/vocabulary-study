@@ -20,10 +20,14 @@ export type Prefs = {
   reflection: boolean;    // weekly reflection invitation
   images: boolean;        // show pictures on cards
   learnerName: string;    // only what the learner typed in themselves
+  effects: boolean;       // small celebration animations (never sound)
+  insights: boolean;      // one personal remark after a session
+  hourTips: boolean;      // may suggest a reminder time from study habits
 };
 
 export function defaultPrefs(): Prefs {
-  return { restDays: [0], garden: false, feedback: true, reflection: true, images: true, learnerName: '' };
+  return { restDays: [0], garden: false, feedback: true, reflection: true, images: true, learnerName: '',
+    effects: true, insights: true, hourTips: false };
 }
 
 function readJSON(key: string) {
@@ -45,6 +49,9 @@ export function loadPrefs(): Prefs {
     reflection: p.reflection === undefined ? d.reflection : !!p.reflection,
     images: p.images === undefined ? d.images : !!p.images,
     learnerName: typeof p.learnerName === 'string' ? p.learnerName.slice(0, 40) : '',
+    effects: p.effects === undefined ? d.effects : !!p.effects,
+    insights: p.insights === undefined ? d.insights : !!p.insights,
+    hourTips: !!p.hourTips,
   };
 }
 export function savePrefs(p: Prefs) { return writeJSON(PREFS_KEY, p); }
@@ -97,9 +104,10 @@ export function saveExtras(storageKey: string, x: Extras) { return writeJSON(ext
 
 // Two slots, so extra practice never costs the learner their place in the
 // day's lesson: 'main' = learn / review, 'practice' = Custom Practice.
-export type SessionSlot = 'main' | 'practice';
+// 'quick' = Quick Practice, so a three-minute round never costs either of them.
+export type SessionSlot = 'main' | 'practice' | 'quick';
 export function sessionKey(storageKey: string, slot?: SessionSlot) {
-  return storageKey + (slot === 'practice' ? '_session_practice' : '_session');
+  return storageKey + (slot === 'practice' ? '_session_practice' : slot === 'quick' ? '_session_quick' : '_session');
 }
 export function loadRawSession(storageKey: string, slot?: SessionSlot) { return readJSON(sessionKey(storageKey, slot)); }
 export function saveRawSession(storageKey: string, s, slot?: SessionSlot) {

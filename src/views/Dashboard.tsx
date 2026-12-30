@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import Nav from '../components/Nav';
 import Icon from '../components/Icon';
 import { SCIENCE_TIPS } from '../lib/constants';
@@ -8,6 +8,16 @@ import { REVIEW_SESSION_SMALL } from '../lib/use-study-core';
 import { dayStats, reflectionWeek } from '../lib/stats';
 import { CARD_MODES } from './SessionView';
 import { effectiveMode } from '../components/PatternCard';
+import { addDays, dateKey } from '../lib/dates';
+import StreakCard from '../components/StreakCard';
+import StreakDetails from './StreakDetails';
+import { useHabit, setPlanDone } from '../lib/habit-store';
+import { missingItems } from '../lib/habit';
+import { QUICK_SIZE } from '../lib/quick';
+import { writeReminderSnapshot } from '../lib/reminder-snapshot';
+import { computeReviewsDue } from '../lib/review';
+import { restDaysOn } from '../lib/habit';
+import { estimateMinutes } from '../lib/time-log';
 
 // Home: today's plan. One recommended action at a time, in this order:
 // continue an unfinished session > reviews that are due > new material >
@@ -17,7 +27,7 @@ export default React.memo(function Dashboard({
   totalLearned, nextBatch, batchLabel, dailyStreak, weekDays,
   exerciseStats, exerciseLoading, startExercise,
   focusCat, lektionStats, setFocusCat, examSets, startExam,
-  cardMode, setCardMode
+  cardMode, setCardMode, exerciseProgress
 }: any) {
   var item = course.itemLabel, items = pluralWord(2, item);
   var plan = core.plan, ov = core.overview, act = core.todayActivity;
@@ -98,7 +108,7 @@ export default React.memo(function Dashboard({
       lead: ov.nextDue ? 'Your next review is ' + relativeDay(parseDate(ov.nextDue), today) + '.' : 'Reviews will keep them fresh.',
       primary: null, links: [] };
   } else {
-    hero = { eyebrow: 'Today', title: act.practisedToday > 0 ? 'You are done for today' : 'Nothing is due right now',
+    hero = { eyebrow: 'Today', title: act.practisedToday > 0 ? 'Today\u2019s plan is done' : 'Nothing is due right now',
       lead: (act.practisedToday > 0 ? plural(act.practisedToday, item) + ' practised today. ' : '') +
         (ov.nextDue ? 'Next review: ' + relativeDay(parseDate(ov.nextDue), today) + ' (' + plural(ov.nextDueCount, item) + ').' : ''),
       primary: null,
@@ -121,15 +131,46 @@ export default React.memo(function Dashboard({
     : plan.state === 'ahead' ? 'You are ' + plural(plan.aheadBy, plan.unit === 'group' ? 'part' : item) + ' ahead of your plan.'
     : plan.state === 'on_track' ? 'You are on plan.' : '';
 
-  var streakMsg = dailyStreak.status === 'warning' && !dailyStreak.studiedToday ? 'Study today to keep your streak going.'
-    : dailyStreak.status === 'danger' ? 'One more missed day ends this streak.'
-    : dailyStreak.status === 'lost' ? 'A new streak starts with your next session.'
-    : dailyStreak.status === 'rest' ? 'Rest day: your streak is safe.' : '';
-  // One line under the streak title. Only says what the numbers already show.
-  var streakLine = streakMsg ? streakMsg
-    : dailyStreak.studiedToday ? 'Today is done. Come back tomorrow to make it ' + (dailyStreak.count + 1) + '.'
-    : dailyStreak.count > 0 ? 'Study today to make it ' + (dailyStreak.count + 1) + '.'
-    : 'One lesson today lights up the first day.';
+  // ---- streak (all of Voca) and daily goal (this course) -----------------
+  var habitData = useHabit({ id: course.id, progress: progress, exerciseProgress: exerciseProgress });
+  var hb = habitData.habit;
+  var [details, setDetails] = useState(false);
+  var unit: 'word' | 'sentence' = course.isPattern ? 'sentence' : 'word';
+  var missing = missingItems(hb.need, unit);
+  var quickSize = !hb.secured && hb.pts > 0 ? Math.min(QUICK_SIZE[unit], Math.max(1, missing)) : QUICK_SIZE[unit];
+  var quickPick = useMemo(function() { return core.quickPool(quickSize); }, [core.quickPool, progress, quickSize, saved && saved.pos]);
+  var quick = {
+    ready: quickPick.keys.length, size: quickSize,
+    minutes: Math.max(1, estimateMinutes(core.timeLog, { learn: 0, review: quickPick.keys.length }).minutes),
+    start: function() { actions.quick(quickSize); },
+    resume: core.savedQuick ? { left: core.savedQuick.keys.length - core.savedQuick.pos, run: function() { actions.resume('quick'); } } : null,
+  };
+  // Daily goal = this course's plan for today, counted in its own items.
+  var goalDone = ov.reviewedToday + act.newToday;
+  var goalTotal = future ? 0 : goalDone + due + core.newPlanned;
+  var planFinished = !future && !saved && due === 0 && core.newPlanned === 0 && goalDone > 0;
+  // A short day whose whole plan is finished keeps the streak (ST-01). The
+  // mark follows the facts: an Undo that reopens the plan removes it again.
+  useEffect(function() { setPlanDone(course.id, planFinished); }, [course.id, planFinished]);
+
+  // A note for the daily reminder, kept on this device (lib/reminder-snapshot).
+  useEffect(function() {
+    var dueMap = {};
+    for (var i = 0; i <= 7; i++) {
+      var d = addDays(today, i);
+      dueMap[dateKey(d)] = computeReviewsDue(progress, d, course.idxForKey).length;
+    }
+    // Each entry is "waiting on that day if nothing is reviewed before".
+    var flat = {}; flat[dateKey(today)] = dueMap[dateKey(today)];
+    for (var j = 1; j <= 7; j++) { var k = dateKey(addDays(today, j)); flat[k] = Math.max(0, dueMap[k] - dueMap[dateKey(addDays(today, j - 1))]); }
+    writeReminderSnapshot({
+      day: hb.today, secured: hb.secured, streak: hb.streak, nextLeft: hb.nextMilestone.left, nextName: hb.nextMilestone.name,
+      restDays: restDaysOn(habitData.ledger, hb.today), vacations: habitData.ledger.vacations.map(function(v) { return { from: v.from, to: v.to }; }),
+      paused: saved ? saved.keys.length - saved.pos : 0, due: flat, item: unit,
+    });
+  }, [hb.today, hb.secured, hb.streak, habitData.ledger, saved && saved.pos, due]);
+
+  if (details) return <StreakDetails data={habitData} onClose={function() { setDetails(false); }} />;
 
   return (
     <div className="app">
@@ -140,33 +181,9 @@ export default React.memo(function Dashboard({
         <h1>{"Today's plan"}</h1>
         <p className="muted">{formatDay(today)}</p>
 
-        <section className={'streak-card' + (dailyStreak.count > 0 ? ' on' : '') + (dailyStreak.studiedToday ? ' done' : '')} aria-label="Streak">
-          <div className="streak-head">
-            <span className="streak-flame" aria-hidden="true"><Icon name="flame" /></span>
-            <div>
-              <div className="streak-title">
-                {dailyStreak.count > 0
-                  ? <><span className="streak-num">{dailyStreak.count}</span>{(dailyStreak.count === 1 ? ' day' : ' days') + ' in a row'}</>
-                  : 'Start your streak today'}
-              </div>
-              <div className="streak-msg">{streakLine}</div>
-            </div>
-          </div>
-          <div className="week-strip" role="list" aria-label="This week">
-            {weekDays.map(function(wd, i) {
-              var state = wd.studied ? 'studied' : wd.isRest ? 'rest day' : wd.isToday ? 'today, not yet' : wd.beforeStart || !wd.isPast ? '' : 'no study';
-              var linked = wd.studied && i > 0 && weekDays[i - 1].studied;
-              return <div className={'week-day' + (wd.isToday ? ' is-today' : '') + (linked ? ' linked' : '')} role="listitem" key={i}
-                aria-label={wd.name + (state ? ': ' + state : '')} style={{'--i': i} as any}>
-                <span aria-hidden="true">{wd.name.slice(0, 2)}</span>
-                <div className={'week-dot' + (wd.studied ? ' studied' : '') + (wd.isToday ? ' today' : '') + (wd.isRest && !wd.studied ? ' rest' : '')} aria-hidden="true">
-                  {wd.studied ? <Icon name="check" /> : wd.isRest ? <Icon name="moon" /> : null}
-                </div>
-              </div>;
-            })}
-          </div>
-          <p className="streak-scope">{course.streakScope + '. Rest days do not break it.'}</p>
-        </section>
+        <StreakCard data={habitData} unit={unit} noun={item} quick={quick} effects={prefs.effects}
+          paused={saved ? { left: saved.keys.length - saved.pos } : null}
+          onDetails={function() { setDetails(true); }} />
 
         <section className={'today-hero' + (hero.primary ? '' : ' tone-done')} aria-label="Recommended next step">
           <p className="eyebrow">{hero.eyebrow}</p>
@@ -232,6 +249,11 @@ export default React.memo(function Dashboard({
             <h2 style={{margin:0}}>Today at a glance</h2>
             {estText && !future ? <span className="chip plain" title={est.measured ? 'Based on your own recent pace on this device.' : 'A rough estimate until the app has seen a few of your sessions.'}><Icon name="clock" />{estText}</span> : null}
           </div>
+          <p className="small muted" style={{margin:'4px 0 0'}}>
+            {goalTotal > 0 ? 'Daily goal in ' + course.title + ': ' + goalDone + ' of ' + plural(goalTotal, item) + ' done.' +
+                (hb.secured && goalDone < goalTotal ? ' Your streak is already secured: the rest is up to you.' : '')
+              : future ? 'Your plan in this course has not started yet.' : 'Nothing is planned in this course today.'}
+          </p>
           <ul className="plan-list">
             {[reviewRow, newRow].map(function(r, i) {
               return <li key={i}>

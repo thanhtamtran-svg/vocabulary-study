@@ -10,6 +10,8 @@ import App from './App';
 import { VOCAB_DATA } from './vocab-data';
 import { VOCAB_A11_DATA } from './vocab-a11-data';
 import { readWordLink } from './lib/word-link';
+import { useHabit } from './lib/habit-store';
+import StreakDetails from './views/StreakDetails';
 const EnglishApp = lazy(() => import('./EnglishApp'));
 const PatternsCourse = lazy(() => import('./PatternsCourse'));
 
@@ -106,6 +108,11 @@ function CoursePicker({ authenticated, onPick }) {
     return computeReviewsDue((st && st.progress) || {}, new Date(new Date().toDateString()), function() { return 0; }).length;
   }, [target, sizes.state]);
 
+  // One Voca streak, shown small here. Resume stays the main thing on the page.
+  var habitData = useHabit(null);
+  var hb = habitData.habit;
+  var [details, setDetails] = useState(false);
+
   function status(c) {
     var st = sizes.state[c.id], size = sizes[c.id];
     var paused = pausedSession(readJSON(c.storageKey + '_session'));
@@ -127,6 +134,8 @@ function CoursePicker({ authenticated, onPick }) {
     onPick(target.id);
   }
 
+  if (details) return <StreakDetails data={habitData} onClose={function() { setDetails(false); }} />;
+
   return (
     <div className="app">
       <header className="home-header">
@@ -141,6 +150,15 @@ function CoursePicker({ authenticated, onPick }) {
         </a>
         <h1 className="home-title">{"Choose what you'd like to practise"}</h1>
         <p className="lede">Each course keeps its own plan and progress. You can switch at any time.</p>
+        {hb.totalDays > 0 || hb.pts > 0 ? <div style={{textAlign:'center'}}>
+          <button type="button" className="home-streak" onClick={function() { setDetails(true); }}
+            aria-label={(hb.streak > 0 ? hb.streak + '-day streak' : 'No streak running') + ', ' +
+              (hb.secured ? 'secured for today' : hb.vacationToday ? 'on a break' : 'not yet secured today') + '. Open streak details.'}>
+            <Icon name="flame" />
+            <span>{hb.streak > 0 ? hb.streak + '-day streak' : 'Start a new streak'}</span>
+            <span className="muted">{hb.secured ? '\u00B7 secured for today' : hb.vacationToday ? '\u00B7 on a break' : hb.restToday ? '\u00B7 rest day' : '\u00B7 not yet today'}</span>
+          </button>
+        </div> : null}
 
         {last && target ? <section className="continue-card" aria-label="Continue">
           <div>

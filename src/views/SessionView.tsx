@@ -7,6 +7,8 @@ import PatternCard, { PatternNotes, effectiveMode } from '../components/PatternC
 import Icon from '../components/Icon';
 import { explainOptsFor } from '../lib/api';
 import { capitalize, pluralWord } from '../lib/text';
+import { isDueOn } from '../lib/review';
+import { parseDate } from '../lib/dates';
 
 export var CARD_MODES = [
   { id: 'speak', label: 'Speak', icon: 'speak', desc: 'See the situation, say it in German, then check.' },
@@ -45,10 +47,22 @@ export default React.memo(function SessionView({
     });
   }
 
+  // Quick Practice mixes due reviews with extra practice. Each card says
+  // which it is before the learner rates it, and the buttons show a review
+  // date only when the answer will really move one.
+  var cardKind = kind;
+  if (kind === 'quick' && core.session) {
+    var given = core.session.answers.filter(function(a) { return a.pos === currentIdx; })[0];
+    var planned = core.session.types && core.session.types[currentIdx];
+    cardKind = given && given.type ? (given.type === 'practice' ? 'custom' : given.type)
+      : planned === 'review' && isDueOn(progress[key], parseDate(core.todayKey)) ? 'review' : 'custom';
+  }
+
   var title = isExam ? sessionType.title
     : kind === 'learn' ? (batchLabel(sessionType.batchIdx) || 'New ' + pluralWord(2, itemLabel))
     : kind === 'review' ? 'Review'
     : kind === 'custom' ? (sessionType.title || 'Extra practice')
+    : kind === 'quick' ? 'Quick practice'
     : capitalize(itemLabel) + ' card';
 
   function flip() { setFlipped(!flipped); }
@@ -110,6 +124,10 @@ export default React.memo(function SessionView({
         {kind === 'custom' ? <p className="small muted center">
           Extra practice. It is recorded, but it does not change your review dates.
         </p> : null}
+        {kind === 'quick' ? <p className="small muted center">
+          {cardKind === 'review' ? 'Due for review: your answer sets its next review date.'
+            : 'Extra practice: its review date stays as it is.'}
+        </p> : null}
 
         {isPattern && setCardMode && !isExam && !w.meta.listenOnly ? <div className="seg-toggle" role="group" aria-label="Practice mode" style={{marginTop:'10px'}}>
           {CARD_MODES.map(function(m) {
@@ -132,7 +150,7 @@ export default React.memo(function SessionView({
         {isPattern ? <PatternCard word={w} flipped={flipped} onFlip={flip} mode={cardMode} turnKey={currentIdx} />
           : <Flashcard
               word={w} flipped={flipped} onFlip={flip}
-              mode={kind === 'review' || kind === 'custom' ? 'review' : 'learn'}
+              mode={kind === 'review' || kind === 'custom' || kind === 'quick' ? 'review' : 'learn'}
               wordIPA={media.wordIPA} defImage={ov ? null : media.defImage} wordExtras={media.wordExtras}
               progress={progress} wordImage={wordImage} imageLoading={ov ? false : media.imageLoading}
               lang={course.lang} vietnameseDef={vietnameseDef}
@@ -158,7 +176,7 @@ export default React.memo(function SessionView({
             Just looking: nothing is recorded from here.
           </p> : <>
             <p className="rate-q" id="rate-q">{ratingQuestion(skill, itemLabel)}</p>
-            <ConfidenceButtons onRate={core.rate} wp={wp} todayKey={core.todayKey} kind={kind} skill={skill} />
+            <ConfidenceButtons onRate={core.rate} wp={wp} todayKey={core.todayKey} kind={cardKind} skill={skill} />
           </>}
         </> : null}
 

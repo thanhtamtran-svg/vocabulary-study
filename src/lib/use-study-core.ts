@@ -4,7 +4,9 @@ import { loadPrefs, savePrefs, loadExtras, saveExtras, loadRawSession, saveRawSe
 import { buildBackup, parseBackup, applyBackup, saveRecovery, loadRecovery, ParsedBackup } from './backup';
 import { createSession, applyRating, undoRating, restartSession, validateSession, summarizeSession, hasActivityOn, scheduledKind, CardSession, SessionKind } from './session';
 import { planStatus, nextLearnChunk, pacePerDay, projectFinish, PACES, Pace, isRestDay } from './plan';
-import { reviewOverview } from './review';
+import { reviewOverview, isDueOn } from './review';
+import { pickQuick } from './quick';
+import { noteRestDays, ledgerForBackup, restoreLedger, keepDaysBeforeReset } from './habit-store';
 import { loadTimeLog, appendTimeSample, estimateMinutes, loadAdvice, IDLE_CAP_MS } from './time-log';
 import { mergeProgress, progressHasNews } from './sync';
 
@@ -51,11 +53,13 @@ export function usePrefs() {
   var [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
   var setPrefs = useCallback(function(patch: Partial<Prefs>) {
     setPrefsState(function(p) { var n = Object.assign({}, p, patch); savePrefs(n); return n; });
+    // The streak keeps the rest-day rule by date: a change starts today.
+    if (patch.restDays) noteRestDays(patch.restDays);
   }, []);
   return [prefs, setPrefs] as const;
 }
 
-export function slotOf(kind: string): SessionSlot { return kind === 'learn' || kind === 'review' ? 'main' : 'practice'; }
+export function slotOf(kind: string): SessionSlot { return kind === 'learn' || kind === 'review' ? 'main' : kind === 'quick' ? 'quick' : 'practice'; }
 
 var REVIEW_SESSION_MAX = 20;
 export var REVIEW_SESSION_SMALL = 10;
@@ -96,10 +100,13 @@ export function useStudyCore(o: StudyCoreOptions) {
   var [savedPractice, setSavedPractice] = useState<CardSession | null>(function() {
     return validateSession(loadRawSession(o.storageKey, 'practice'), function(k) { return o.idxForKey(k) !== undefined; });
   });
-  var savedRef = useRef<{ main: CardSession | null; practice: CardSession | null }>({ main: null, practice: null });
-  savedRef.current = { main: savedMain, practice: savedPractice };
+  var [savedQuick, setSavedQuick] = useState<CardSession | null>(function() {
+    return validateSession(loadRawSession(o.storageKey, 'quick'), function(k) { return o.idxForKey(k) !== undefined; });
+  });
+  var savedRef = useRef<{ main: CardSession | null; practice: CardSession | null; quick: CardSession | null }>({ main: null, practice: null, quick: null });
+  savedRef.current = { main: savedMain, practice: savedPractice, quick: savedQuick };
   function setSavedSlot(slot: SessionSlot, s: CardSession | null) {
-    if (slot === 'main') setSavedMain(s); else setSavedPractice(s);
+    if (slot === 'main') setSavedMain(s); else if (slot === 'quick') setSavedQuick(s); else setSavedPractice(s);
   }
   var [flipped, setFlipped] = useState(false);
   var [hintUsed, setHintUsed] = useState(false);
@@ -254,8 +261,13 @@ export function useStudyCore(o: StudyCoreOptions) {
     if (now < lockUntil.current) return;
     var s = activeRef.current;
     if (!s || s.done) return;
+    // Quick Practice: a card picked as "due" is checked again right now. If
+    // it was reviewed meanwhile (the main lesson, another device), this
+    // answer is extra practice and leaves the fresh review date alone.
+    var planned = s.types && s.types[s.pos];
+    var type = planned === 'review' && !isDueOn(progressRef.current[s.keys[s.pos]], o.today) ? 'practice' : planned || undefined;
     var res = applyRating(progressRef.current, s, conf, { todayKey: todayKey, now: now, hint: hintUsedRef.current,
-      skill: skillRef.current ? skillRef.current(s.keys[s.pos]) : undefined });
+      skill: skillRef.current ? skillRef.current(s.keys[s.pos]) : undefined, type: type });
     if (!res) return;
     // "Continue" on the course picker follows real answers, not page views.
     rememberCourse(o.courseId);
@@ -300,7 +312,8 @@ export function useStudyCore(o: StudyCoreOptions) {
   useEffect(function() {
     function onStorage(e: StorageEvent) {
       var slot: SessionSlot | null = e.key === sessionKey(o.storageKey, 'main') ? 'main'
-        : e.key === sessionKey(o.storageKey, 'practice') ? 'practice' : null;
+        : e.key === sessionKey(o.storageKey, 'practice') ? 'practice'
+        : e.key === sessionKey(o.storageKey, 'quick') ? 'quick' : null;
       if (slot) {
         var other = null;
         try { other = e.newValue ? JSON.parse(e.newValue) : null; } catch (err) {}
@@ -417,6 +430,27 @@ export function useStudyCore(o: StudyCoreOptions) {
     return start('learn', learnChunk, { batchIdx: o.nextBatch });
   }, [learnChunk, o.nextBatch, start]);
 
+  // Quick Practice: a short round over items already met. Cards still
+  // waiting in the paused lesson are left to that lesson, so nothing is
+  // asked twice as a required review.
+  var quickPool = useCallback(function(size: number) {
+    var keys = [], seen = {};
+    o.batches.forEach(function(b) { b.forEach(function(wi) {
+      var k = String(o.keyFor(wi));
+      if (seen[k] || resolveDue(k) === undefined) return;
+      seen[k] = 1; keys.push(k);
+    }); });
+    var exclude = {}, paused = savedRef.current.main;
+    if (paused) paused.keys.slice(paused.pos).forEach(function(k) { exclude[k] = 1; });
+    return pickQuick({ progress: progressRef.current, keys: keys, today: o.today, exclude: exclude, size: size });
+  }, [o.batches, o.keyFor, resolveDue, o.today]);
+  var startQuick = useCallback(function(size: number) {
+    var pick = quickPool(size);
+    if (!pick.keys.length) return false;
+    var idxs = pick.keys.map(function(k) { return o.idxForKey(k); });
+    return start('quick', idxs, { title: 'Quick practice', types: pick.types });
+  }, [quickPool, start]);
+
   var summary = useMemo(function() { return active ? summarizeSession(active) : null; }, [active]);
 
   // ---- backup / restore / reset -------------------------------------------
@@ -424,7 +458,7 @@ export function useStudyCore(o: StudyCoreOptions) {
     var snap = o.snapshot();
     return buildBackup({ course: o.courseId, startDate: snap.startDate, started: snap.started,
       progress: progressRef.current, exerciseProgress: exerciseRef.current, todayCompleted: snap.todayCompleted,
-      completedDate: snap.completedDate, studyDates: snap.studyDates, extras: extras, now: new Date() });
+      completedDate: snap.completedDate, studyDates: snap.studyDates, extras: extras, now: new Date(), habit: ledgerForBackup() });
   }
   var exportBackup = useCallback(function() {
     var blob = new Blob([JSON.stringify(currentBackup(), null, 2)], { type: 'application/json' });
@@ -472,6 +506,7 @@ export function useStudyCore(o: StudyCoreOptions) {
     o.applyRestored({ progress: res.progress, exerciseProgress: res.exerciseProgress, studyDates: res.studyDates,
       startDate: res.startDate, started: true });
     replaceExtras(res.extras);
+    if (pendingImport.backup.habit) restoreLedger(pendingImport.backup.habit);
     setPendingImport(null);
     return true;
   }, [pendingImport, extras]);
@@ -485,26 +520,28 @@ export function useStudyCore(o: StudyCoreOptions) {
       o.applyRestored({ progress: b.progress, exerciseProgress: b.exerciseProgress, studyDates: b.studyDates,
         startDate: b.startDate || o.snapshot().startDate, started: b.started });
       if (b.extras) replaceExtras(b.extras);
+      if (b.habit) restoreLedger(b.habit, true);
       return true;
     } catch (e) { return false; }
   }, []);
   // Reset this course on this device. A safety copy stays in Settings.
   var resetCourse = useCallback(function() {
     saveRecovery(o.storageKey, currentBackup(), 'before reset', new Date());
+    keepDaysBeforeReset(o.courseId);
     setRecovery(loadRecovery(o.storageKey));
-    setActive(null); setSavedMain(null); setSavedPractice(null);
-    persistSlot('main', null); persistSlot('practice', null);
+    setActive(null); setSavedMain(null); setSavedPractice(null); setSavedQuick(null);
+    persistSlot('main', null); persistSlot('practice', null); persistSlot('quick', null);
     progressRef.current = {};
     o.applyRestored({ progress: {}, exerciseProgress: {}, studyDates: [], startDate: o.snapshot().startDate, started: true });
   }, [extras]);
 
   return {
     extras: extras, updateExtras: updateExtras, replaceExtras: replaceExtras,
-    session: active, saved: savedMain, savedPractice: savedPractice, cards: cards, flipped: flipped, setFlipped: setFlipped,
+    session: active, saved: savedMain, savedPractice: savedPractice, savedQuick: savedQuick, cards: cards, flipped: flipped, setFlipped: setFlipped,
     hintUsed: hintUsed, setHintUsed: setHintUsed, streakInRow: streakInRow,
     start: start, resume: resume, startOver: startOver, leave: leave, discardSaved: discardSaved,
     rate: rate, undo: undo, canUndo: !!(active && active.pos > 0), summary: summary,
-    startReview: startReview, startLearn: startLearn,
+    startReview: startReview, startLearn: startLearn, startQuick: startQuick, quickPool: quickPool,
     overview: overview, todayActivity: todayActivity, counts: counts, plan: plan, pace: pace, perDay: perDay,
     learnChunk: learnChunk, finishDate: finishDate, itemsPerDay: itemsPerDay, newPlanned: newPlanned,
     estimate: estimate, advice: advice, timeLog: timeLog, setPace: setPace, setTodayOverride: setTodayOverride,

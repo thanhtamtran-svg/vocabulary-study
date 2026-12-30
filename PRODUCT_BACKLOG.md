@@ -25,6 +25,26 @@ Bạn (PM) quyết priority, mình (Claude) đề xuất estimate + trade-off.
 
 ## ⭐ High
 
+### B-044: Nghiệm thu và phát hành hệ thống chuỗi ngày học (nhánh `streak-system`)
+
+**Vì sao:** toàn bộ ST-01 … ST-18 (xem CHANGELOG 2026-12-30) nằm trên nhánh
+riêng, chưa lên web thật. PM bấm thử theo kịch bản nghiệm thu rồi mới phát
+hành. Chưa kiểm tra được trên máy thật: thông báo khi app đóng, hai máy cùng
+lúc, German Vocabulary và IELTS Speaking (có mật khẩu).
+
+### B-045: Nhắc học biết tình trạng thật (cần sửa phần máy chủ)
+
+**Vì sao:** hiện thông báo vẫn tới khi đang nghỉ phép hoặc đã học xong (chỉ
+im lặng và ghi "không cần làm gì"), và không có lần nhắc thứ hai cuối ngày.
+Muốn chặn hẳn thì máy chủ gửi thông báo phải biết ngày đã xong và kỳ nghỉ:
+cần PM đồng ý vì có thêm dữ liệu gửi lên máy chủ và phải triển khai tay.
+
+### B-046: Đồng bộ sổ chuỗi ngày giữa các máy
+
+**Vì sao:** lịch sử học đồng bộ được nên chuỗi ngày tính lại đúng trên máy
+khác, nhưng kỳ nghỉ, thay đổi ngày nghỉ và "làm hết kế hoạch ngày ngắn" chỉ
+nằm trên từng máy và trong tệp sao lưu. Cùng nhóm việc với B-038.
+
 ### B-036: Nghiệm thu và phát hành bản làm lại trải nghiệm học (nhánh `ux-overhaul-2026-12`)
 
 **Vì sao:** toàn bộ thay đổi 2026-12-30 (xem CHANGELOG) đang nằm trên nhánh

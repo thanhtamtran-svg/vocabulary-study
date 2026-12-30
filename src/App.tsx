@@ -912,6 +912,8 @@ function App({onHome, vocabData, variant, examData}) {
     learn: function() { return openSession(core.startLearn()); },
     review: function(max) { return openSession(core.startReview(max)); },
     resume: function(slot) { return openSession(core.resume(slot)); },
+    // Quick Practice: a short round over items already met (lib/quick.ts).
+    quick: function(size) { return openSession(core.startQuick(size)); },
     startOver: function(slot) { return openSession(core.startOver(slot)); },
     // Extra practice over chosen cards. Never touches the main schedule.
     custom: function(idxs, opts) { return openSession(core.start('custom', idxs, opts)); },
@@ -1264,7 +1266,7 @@ function App({onHome, vocabData, variant, examData}) {
   if (view === "complete" && core.session) {
     return <Suspense fallback={loadingFallback}><CompleteView
       core={core} course={course} actions={actions} prefs={prefs} progress={progress} today={today}
-      batchLabel={batchLabel}
+      batchLabel={batchLabel} exerciseProgress={exerciseProgress} cardMode={cardMode} setCardMode={isPatternCourse ? setCardMode : null}
     /></Suspense>;
   }
 
@@ -1311,7 +1313,7 @@ function App({onHome, vocabData, variant, examData}) {
       shell={shell} core={core} course={course} actions={actions} prefs={prefs}
       today={today} startDate={startDate} progress={progress}
       totalLearned={totalLearned} nextBatch={nextBatch} batchLabel={batchLabel}
-      dailyStreak={dailyStreak} weekDays={weekDays}
+      dailyStreak={dailyStreak} weekDays={weekDays} exerciseProgress={exerciseProgress}
       exerciseStats={exerciseStats} exerciseLoading={exerciseLoading} startExercise={startExercise}
       focusCat={focusCat} lektionStats={lektionStats} setFocusCat={setFocusCat}
       examSets={examData ? examData.sets : null} startExam={startExam}

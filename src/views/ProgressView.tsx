@@ -4,6 +4,9 @@ import Icon from '../components/Icon';
 import { MEMORY_STAGES } from '../lib/constants';
 import { dateKey, parseDate, addDays } from '../lib/dates';
 import { attentionList } from '../lib/review';
+import { useHabit } from '../lib/habit-store';
+import { recap } from '../lib/habit';
+import StreakDetails from './StreakDetails';
 import { dayStats, weekDays, weekSummary, stageCounts, uniqueKeys, gardenPlots, GROWTH_NAMES, REFLECTION_QUESTIONS, reflectionWeek, skillCounts } from '../lib/stats';
 import { minutesByDay } from '../lib/time-log';
 import { weekStart } from '../lib/plan';
@@ -49,6 +52,10 @@ export default React.memo(function ProgressView({ shell, core, course, actions, 
   var groupName = course.groupLabel === 'Lektion' ? 'Lektion' : course.groupLabel.toLowerCase();
   var skills = useMemo(function() { return course.isPattern ? skillCounts(progress, u.keys) : null; }, [progress, u]);
 
+  var habitData = useHabit({ id: course.id, progress: progress, exerciseProgress: exerciseProgress });
+  var hb = habitData.habit;
+  var [streakOpen, setStreakOpen] = useState(false);
+
   // ---- weekly reflection -------------------------------------------------
   var invited = prefs.reflection ? reflectionWeek(extras, by, today) : null;
   var thisWeekKey = dateKey(weekStart(today));
@@ -57,6 +64,11 @@ export default React.memo(function ProgressView({ shell, core, course, actions, 
   var [answers, setAnswers] = useState<string[]>(existing ? existing.answers.slice() : ['', '', '']);
   var [savedMsg, setSavedMsg] = useState('');
   var reflSummary = weekSummary(by, parseDate(reflWeek));
+  // Weekly recap (ST-13): the same definitions as the month and year recaps.
+  var weekEnd = dateKey(addDays(parseDate(reflWeek), 6));
+  var wk = recap(hb, habitData.history, habitData.minutes, reflWeek, weekEnd);            // all of Voca
+  var wkCourse = recap(hb, habitData.history, {}, reflWeek, weekEnd, course.id);          // this course
+  var wkSkills = Object.keys(wk.skills).filter(function(k) { return k !== 'unknown' && wk.skills[k] > 0; });
   function saveReflection(action?: string) {
     core.updateExtras(function(x) {
       var rest = (x.reflections || []).filter(function(r) { return r.week !== reflWeek; });
@@ -67,6 +79,8 @@ export default React.memo(function ProgressView({ shell, core, course, actions, 
   var past = (extras.reflections || []).filter(function(r) { return r.week !== reflWeek && !r.draft; }).slice().reverse();
 
   var segs = [1, 2, 3, 4, 5, 0];
+
+  if (streakOpen) return <StreakDetails data={habitData} onClose={function() { setStreakOpen(false); }} />;
 
   return (
     <div className="app">
@@ -80,7 +94,8 @@ export default React.memo(function ProgressView({ shell, core, course, actions, 
           <div className="stat"><div className="num">{practised}</div><div className="label">Practised</div><div className="sub">{'of ' + total + ' ' + items}</div></div>
           <div className="stat"><div className="num">{stages[5]}</div><div className="label">Mastered</div><div className="sub">{total ? Math.round(stages[5] / total * 100) + '% of the course' : ''}</div></div>
           <div className="stat"><div className="num">{ov.dueCount}</div><div className="label">Due today</div><div className="sub">{ov.reviewedToday ? ov.reviewedToday + ' reviewed today' : 'for review'}</div></div>
-          <div className="stat"><div className="num">{dailyStreak.count}</div><div className="label">{pluralWord(dailyStreak.count, 'Day') + ' in a row'}</div><div className="sub">{course.streakScope}</div></div>
+          <button type="button" className="stat stat-btn" onClick={function() { setStreakOpen(true); }} aria-label={hb.streak + '-day streak, all Voca courses. Open streak details.'}>
+            <div className="num">{hb.streak}</div><div className="label">{'Day streak'}</div><div className="sub">all Voca courses · details</div></button>
         </div>
         <details className="more">
           <summary>What these numbers mean</summary>
@@ -225,12 +240,29 @@ export default React.memo(function ProgressView({ shell, core, course, actions, 
           </p> : null}
         </section>
 
+        <h2>Weekly recap</h2>
+        <section className="card" aria-label="Weekly recap">
+          <p className="small muted">{'Week of ' + formatShort(parseDate(reflWeek)) + ' \u2013 ' + formatShort(addDays(parseDate(reflWeek), 6)) +
+            (wk.ongoing ? ', so far' : '') + '. From your own answers.'}</p>
+          <div className="stat-grid four recap">
+            <div className="stat"><div className="num">{wk.studyDays}</div><div className="label">Study days</div><div className="sub">all Voca courses</div></div>
+            <div className="stat"><div className="num">{wk.ms > 0 ? Math.max(1, Math.round(wk.ms / 60000)) : '\u2013'}</div><div className="label">Minutes</div><div className="sub">on this device</div></div>
+            <div className="stat"><div className="num">{wkCourse.newItems}</div><div className="label">{'New ' + items}</div><div className="sub">{course.title}</div></div>
+            <div className="stat"><div className="num">{wkCourse.mastered}</div><div className="label">Newly mastered</div><div className="sub">{course.title}</div></div>
+          </div>
+          <p className="small">{'In ' + course.title + ': ' + plural(wkCourse.reviews, 'due review') + ', ' + wkCourse.practice + ' extra practice' +
+            (wkCourse.exercise ? ', ' + plural(wkCourse.exercise, 'exercise answer') : '') +
+            (reflSummary.again ? ', ' + plural(reflSummary.again, 'answer') + ' marked Again' : '') + '.'}</p>
+          {wkSkills.length ? <p className="small muted">{'Sentences by skill: ' + wkSkills.map(function(k) { return capitalizeFirst(k) + ' ' + wk.skills[k]; }).join(' \u00B7 ')}</p> : null}
+          {wk.recovered > 0 ? <p className="tip-box">{plural(wk.recovered, 'item') + ' you had rated Again ' + (wk.recovered === 1 ? 'was' : 'were') + ' recalled at a later review this week.'}</p>
+            : wk.mastered > 0 ? <p className="tip-box">{plural(wk.mastered, 'item') + ' reached Mastered this week.'}</p> : null}
+          <button type="button" className="linkish" onClick={function() { setStreakOpen(true); }}>Month and year recaps</button>
+        </section>
+
         {prefs.reflection ? <>
           <h2>Weekly reflection</h2>
           <section className="card" aria-label="Weekly reflection">
-            <p className="small muted">{'Week of ' + formatShort(parseDate(reflWeek)) + ' \u2013 ' + formatShort(addDays(parseDate(reflWeek), 6)) + '. From your own data: ' +
-              plural(reflSummary.daysStudied, 'study day') + ', ' + plural(reflSummary.newItems, 'new ' + item) + ', ' + plural(reflSummary.reviews, 'review') +
-              (reflSummary.again ? ', ' + plural(reflSummary.again, 'answer') + ' marked Again' : '') + '.'}</p>
+            <p className="small muted">Three optional questions about the week above.</p>
             {REFLECTION_QUESTIONS.map(function(q, i) {
               return <div key={i}>
                 <label className="field" htmlFor={'refl-' + i}>{q}</label>

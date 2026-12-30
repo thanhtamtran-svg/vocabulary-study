@@ -346,3 +346,27 @@ describe('recovery copy', () => {
     expect(loadRecovery('k')).toBeNull();
   });
 });
+
+describe('streak ledger in backups (ST-07)', () => {
+  const base = { course: 'german_a11', startDate: '2026-01-05', started: true, progress: { a: { learned: true, reviews: [] } },
+    exerciseProgress: {}, todayCompleted: null, completedDate: '', studyDates: ['2026-01-05'], extras: defaultExtras(), now: new Date('2026-02-01T10:00:00Z') };
+  it('a backup from before the streak system still imports, with no ledger', () => {
+    const old = JSON.stringify({ backupVersion: 2, course: 'german_a11', startDate: '2026-01-05', progress: base.progress, studyDates: ['2026-01-05', '2026-01-06'] });
+    const b = parseBackup(old);
+    expect(b.habit).toBe(null);
+    expect(b.studyDates).toEqual(['2026-01-05', '2026-01-06']);   // the old streak's days come along
+  });
+  it('a new backup carries the ledger out and back in unchanged', () => {
+    const ledger = { v: 1, cutover: '2026-01-20', legacyRest: [0], rest: [{ from: '2026-01-20', days: [0] }],
+      vacations: [{ id: 'v1', from: '2026-02-10', to: '2026-02-14', created: '2026-02-01' }], planDone: { '2026-01-21': { german_a11: 1 } },
+      exDays: {}, kept: {}, keptLegacy: { de: [], en: [] }, seen: {} };
+    const file = JSON.stringify(buildBackup({ ...base, habit: ledger }));
+    expect(parseBackup(file).habit).toEqual(ledger);
+    expect(parseBackup(JSON.stringify(buildBackup(base))).habit).toBe(null);
+  });
+  it('a broken ledger in the file is ignored, the rest still imports', () => {
+    const b = parseBackup(JSON.stringify({ ...buildBackup(base), habit: 'nonsense' }));
+    expect(b.habit).toBe(null);
+    expect(b.wordCount).toBe(1);
+  });
+});

@@ -11,6 +11,44 @@ Các thay đổi nhỏ kiểu typo, comment, format không cần ghi.
 
 ---
 
+## 2026-12-30 — Hệ thống chuỗi ngày học và động lực mỗi ngày (ST-01 … ST-18) — CHƯA phát hành, nhánh `streak-system`
+
+Chờ PM nghiệm thu. Điểm quay lại an toàn: `11636fb` (bản đang chạy trên web).
+
+- **Luật giữ chuỗi ngày mới:** một ngày được tính khi trả lời và tự đánh giá
+  5 từ, hoặc 3 câu, hoặc trộn (từ = 3 điểm, câu = 5 điểm, đủ 15 điểm). Ngày
+  mà khoá học giao ít hơn thế và người học làm hết thì vẫn được tính. Mở
+  app, nghe, xem đáp án, duyệt từ không tính. Một mục chỉ tính một lần mỗi
+  ngày cho mỗi kỹ năng.
+- **Một chuỗi ngày cho cả Voca** (mọi khoá cộng lại), tách riêng với "Daily
+  goal" là kế hoạch của từng khoá. Chuỗi ngày có sẵn từ trước được giữ
+  nguyên; ngày cập nhật vẫn tính theo luật cũ.
+- **Freeze:** bắt đầu có 1, cứ 7 ngày học thật được thêm 1, tối đa 3. Bỏ lỡ
+  một ngày thì tự dùng 1 Freeze và chuỗi giữ nguyên; hết Freeze thì chuỗi
+  dừng nhưng kỷ lục, huy hiệu và tổng số ngày học vẫn còn. Ngày nghỉ đã hẹn
+  và kỳ nghỉ không tốn Freeze.
+- **Quick practice:** một nút trên Today, 5 từ hoặc 3 câu đã học (thẻ đến hạn
+  trước, rồi thẻ hay bấm Again/Hard). Thẻ đến hạn là lượt ôn thật; thẻ chưa
+  đến hạn là luyện thêm, không đổi ngày ôn; trên thẻ ghi rõ là loại nào. Lưu
+  riêng, không đụng bài đang học dở.
+- **Ô chuỗi ngày trên Today** nói đúng điều còn thiếu ("2 more words today"),
+  số Freeze, dải 7 ngày có ký hiệu riêng cho từng trạng thái; trang Courses
+  có chỉ báo nhỏ. **Trang "Your streak"**: lịch tháng, chi tiết từng ngày,
+  huy hiệu 1–365 ngày, theo từng ngôn ngữ, tổng kết tháng và năm, lịch sử
+  Freeze, giải thích luật.
+- **Cuối phiên:** một tin vui gộp (giữ được chuỗi / huy hiệu / Freeze mới),
+  chỉ hiện một lần, tắt được chuyển động; một nhận xét cá nhân từ dữ liệu
+  thật, tắt được.
+- **Chào quay lại** sau khi vắng: nói Freeze đã giữ chuỗi hay chuỗi đã dừng,
+  kèm thành quả còn nguyên, không nhấn vào số 0.
+- **Nghỉ phép (Take a break)** trong Settings; **tổng kết tuần** trên trang
+  Progress; nhắc học nói đúng điều đang chờ, có ba lựa chọn giờ nhanh và gợi
+  ý giờ (phải bật mới có).
+- **Sao lưu:** tệp sao lưu mang theo sổ chuỗi ngày; tệp cũ vẫn nhập được.
+  Xoá một khoá không làm mất những ngày đã học.
+- Chưa làm được, cần sửa phần máy chủ: chặn hẳn thông báo khi đang nghỉ hoặc
+  đã học xong; nhắc lần hai cuối ngày; đồng bộ kỳ nghỉ giữa các máy.
+
 ## 2026-12-30 — Ô chuỗi ngày học lên đầu trang Today, sinh động hơn (phát hành 2026-12-30, từ nhánh `streak-card-first`)
 
 - Ô "days in a row" là thứ đầu tiên trên trang Today, ngay dưới ngày tháng.

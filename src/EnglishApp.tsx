@@ -689,6 +689,8 @@ function EnglishApp({onHome}) {
     learn: function() { return openSession(core.startLearn()); },
     review: function(max) { return openSession(core.startReview(max)); },
     resume: function(slot) { return openSession(core.resume(slot)); },
+    // Quick Practice: a short round over items already met (lib/quick.ts).
+    quick: function(size) { return openSession(core.startQuick(size)); },
     startOver: function(slot) { return openSession(core.startOver(slot)); },
     custom: function(idxs, opts) { return openSession(core.start('custom', idxs, opts)); },
     openCard: function(wi) {
@@ -980,7 +982,7 @@ function EnglishApp({onHome}) {
   if (view === "complete" && core.session) {
     return <Suspense fallback={loadingFallback}><CompleteView
       core={core} course={course} actions={actions} prefs={prefs} progress={progress} today={today}
-      batchLabel={batchLabel}
+      batchLabel={batchLabel} exerciseProgress={exerciseProgress}
     /></Suspense>;
   }
 
@@ -1027,7 +1029,7 @@ function EnglishApp({onHome}) {
       shell={shell} core={core} course={course} actions={actions} prefs={prefs}
       today={today} startDate={startDate} progress={progress}
       totalLearned={totalLearned} nextBatch={nextBatch} batchLabel={batchLabel}
-      dailyStreak={dailyStreak} weekDays={weekDays}
+      dailyStreak={dailyStreak} weekDays={weekDays} exerciseProgress={exerciseProgress}
       exerciseStats={exerciseStats} exerciseLoading={exerciseLoading} startExercise={startExercise}
       focusCat={null} lektionStats={null} setFocusCat={null}
       examSets={null} startExam={null} cardMode="speak" setCardMode={null}
