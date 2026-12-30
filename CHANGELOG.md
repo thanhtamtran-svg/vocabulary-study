@@ -11,10 +11,10 @@ Các thay đổi nhỏ kiểu typo, comment, format không cần ghi.
 
 ---
 
-## 2026-12-30 — Rà soát vòng 2: lịch ôn đúng lời hứa, Continue một lần bấm, ứng dụng độc lập (nhánh `review-round-2`, CHƯA phát hành)
+## 2026-12-30 — Rà soát vòng 2: lịch ôn đúng lời hứa, Continue một lần bấm, ứng dụng độc lập (phát hành 2026-12-30, từ nhánh `review-round-2`)
 
-Làm theo tài liệu "Review Round 2". Nằm trên nhánh riêng, chưa đưa lên trang
-đang chạy.
+Làm theo tài liệu "Review Round 2". Đường lui nếu cần: bản trước vòng này là
+`b295744`.
 
 - **Phạm vi:** Voca App là ứng dụng học ngoại ngữ độc lập. Đã gỡ hẳn phần
   liên kết với Unis World (mục trong Settings, công tắc, ô nhập, nút xuất
