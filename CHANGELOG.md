@@ -47,6 +47,10 @@ lên web thật. Máy chủ và dữ liệu trên mạng **không đổi**.
   World (không gửi gì đi), đặt lại khóa bằng cách gõ RESET.
 - **Giao diện:** bộ màu mới (sáng + tối) đạt chuẩn tương phản AA, vùng bấm
   tối thiểu 44px, chạy từ màn hình 320px tới 1440px.
+- **Màu sắc (làm lại sau góp ý "xấu hơn bản cũ"):** nền kem ấm như bản cũ,
+  khung việc-cần-làm màu xanh navy với nút vàng, mỗi khóa một màu riêng
+  (xanh navy / xanh lá / cam / tím), logo UniqueS lớn ở trang chọn khóa, bốn
+  nút đánh giá có nền màu, con số ở Progress mỗi ô một màu.
 
 **Dữ liệu**
 

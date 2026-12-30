@@ -20,13 +20,13 @@ const VERIFY_URL = SUPABASE_URL + '/functions/v1/verify-password';
 // What the picker shows for each course. Counts are never typed in here:
 // they are read from the course data itself (see useCourseSizes).
 const CARDS = [
-  { id: 'german', name: 'German Vocabulary', purpose: COURSES.full.desc, flag: 'de', icon: 'book',
+  { tone: 'c-navy', id: 'german', name: 'German Vocabulary', purpose: COURSES.full.desc, flag: 'de', icon: 'book',
     storageKey: COURSES.full.storageKey, unit: 'word', group: 'topic' },
-  { id: 'german_a11', name: 'Schritte A1', purpose: COURSES.a11.desc, flag: 'de', icon: 'note',
+  { tone: 'c-green', id: 'german_a11', name: 'Schritte A1', purpose: COURSES.a11.desc, flag: 'de', icon: 'note',
     storageKey: COURSES.a11.storageKey, unit: 'word', group: 'Lektion' },
-  { id: 'german_patterns', name: 'H\u00F6ren & Sprechen A1', purpose: COURSES.patterns.desc, flag: 'de', icon: 'speak',
+  { tone: 'c-orange', id: 'german_patterns', name: 'H\u00F6ren & Sprechen A1', purpose: COURSES.patterns.desc, flag: 'de', icon: 'speak',
     storageKey: COURSES.patterns.storageKey, unit: 'sentence', group: 'situation' },
-  { id: 'english', name: 'IELTS Speaking', purpose: 'Express your ideas more naturally', flag: 'gb', icon: 'reply',
+  { tone: 'c-plum', id: 'english', name: 'IELTS Speaking', purpose: 'Express your ideas more naturally', flag: 'gb', icon: 'reply',
     storageKey: 'english_ielts', unit: 'phrase', group: 'topic' },
 ];
 
@@ -100,15 +100,15 @@ function CoursePicker({ authenticated, onPick }) {
     <div className="app">
       <header className="home-header">
         <span>Vocabulary Study</span>
-        <a href="https://uniques.vn/" target="_blank" rel="noopener noreferrer" aria-label="UniqueS website (opens in a new tab)">
-          <picture>
-            <source srcSet={import.meta.env.BASE_URL + 'uniques-logo.webp'} type="image/webp" />
-            <img src={import.meta.env.BASE_URL + 'uniques-logo.png'} alt="UniqueS" style={{height:'28px',width:'auto',background:'#fff',borderRadius:'6px',padding:'2px 6px',display:'block'}} />
-          </picture>
-        </a>
       </header>
       <main className="content w-900">
-        <h1>{"Choose what you'd like to practice"}</h1>
+        <a className="home-brand" href="https://uniques.vn/" target="_blank" rel="noopener noreferrer" aria-label="UniqueS website (opens in a new tab)">
+          <picture>
+            <source srcSet={import.meta.env.BASE_URL + 'uniques-logo.webp'} type="image/webp" />
+            <img src={import.meta.env.BASE_URL + 'uniques-logo.png'} alt="UniqueS" />
+          </picture>
+        </a>
+        <h1 className="home-title">{"Choose what you'd like to practice"}</h1>
         <p className="lede">Each course keeps its own plan and progress. You can switch at any time.</p>
 
         {last ? <section className="continue-card" aria-label="Continue">
@@ -124,7 +124,7 @@ function CoursePicker({ authenticated, onPick }) {
           {CARDS.map(function(c) {
             var size = sizes[c.id], st = status(c);
             var locked = !authenticated && PUBLIC_COURSES.indexOf(c.id) === -1;
-            return <button type="button" className="course-card" key={c.id} onClick={function() { onPick(c.id); }}>
+            return <button type="button" className={'course-card ' + c.tone} key={c.id} onClick={function() { onPick(c.id); }}>
               <span className="course-art" aria-hidden="true"><Icon name={c.icon} /></span>
               <span>
                 <span className="course-name">
@@ -137,6 +137,7 @@ function CoursePicker({ authenticated, onPick }) {
                   {size ? <span className="chip plain">{plural(size.total, c.unit) + ' \u00B7 ' + plural(size.groups, c.group)}</span> : null}
                   {locked ? <span className="chip plain"><Icon name="lock" />Password needed</span> : null}
                 </span>
+                {size && size.done > 0 ? <span className="course-bar" aria-hidden="true"><i style={{width: Math.max(1, Math.round(size.done / size.total * 100)) + '%'}} /></span> : null}
               </span>
             </button>;
           })}

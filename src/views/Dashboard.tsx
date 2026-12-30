@@ -117,7 +117,7 @@ export default React.memo(function Dashboard({
         <h1>{"Today's plan"}</h1>
         <p className="muted">{formatDay(today)}</p>
 
-        <section className="today-hero" aria-label="Recommended next step">
+        <section className={'today-hero' + (hero.primary ? '' : ' tone-done')} aria-label="Recommended next step">
           <p className="eyebrow">{hero.eyebrow}</p>
           <h2>{hero.title}</h2>
           <p className="lead">{hero.lead}</p>
