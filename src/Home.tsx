@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import Icon from './components/Icon';
 import { COURSES } from './lib/course-config';
-import { lastCourse } from './lib/prefs';
+import { lastCourse, setResumeIntent } from './lib/prefs';
+import { pickContinue, pausedSession } from './lib/continue';
+import { computeReviewsDue } from './lib/review';
 import { plural } from './lib/text';
 import { SUPABASE_URL } from './lib/supabase';
 import App from './App';
@@ -44,7 +46,15 @@ function sizeOf(words, cats, keyOf, progress) {
   }
   var usedCats = {};
   words.forEach(function(w) { usedCats[w[2]] = 1; });
-  return { total: total, done: done, groups: Object.keys(usedCats).length };
+  // A textbook course mixes numbered Lektionen with extra material
+  // (classroom phrases, a look ahead at A2). Count them apart so the picker
+  // does not call 16 groups "16 Lektionen" when the book has 14.
+  var core = 0, extra = 0;
+  Object.keys(usedCats).forEach(function(ci) {
+    var name = String((cats && cats[ci]) || '');
+    if (/^Lektion \d+/.test(name) && !/A2/.test(name)) core++; else extra++;
+  });
+  return { total: total, done: done, groups: Object.keys(usedCats).length, core: core, extra: extra };
 }
 var germanKey = function(w) { return String(w[0]).toLowerCase().trim(); };
 
@@ -81,19 +91,40 @@ function useCourseSizes() {
 
 function CoursePicker({ authenticated, onPick }) {
   var sizes = useCourseSizes();
-  var last = useMemo(function() {
-    var id = lastCourse();
-    var card = CARDS.filter(function(c) { return c.id === id; })[0];
-    return card && sizes.state[id] && sizes.state[id].started ? card : null;
+  useEffect(function() { setResumeIntent(null); }, []);
+  var target = useMemo(function() {
+    return pickContinue(CARDS.map(function(c) {
+      var st = sizes.state[c.id];
+      return { id: c.id, started: !!(st && st.started), session: readJSON(c.storageKey + '_session') };
+    }), lastCourse());
   }, [sizes.state]);
+  var last = target ? CARDS.filter(function(c) { return c.id === target.id; })[0] : null;
+  // Reviews waiting in the course the block points at (same rule as Today).
+  var dueThere = useMemo(function() {
+    if (!target || target.kind !== 'course') return 0;
+    var st = sizes.state[target.id];
+    return computeReviewsDue((st && st.progress) || {}, new Date(new Date().toDateString()), function() { return 0; }).length;
+  }, [target, sizes.state]);
 
   function status(c) {
     var st = sizes.state[c.id], size = sizes[c.id];
-    var paused = readJSON(c.storageKey + '_session');
+    var paused = pausedSession(readJSON(c.storageKey + '_session'));
     if (!st || !st.started) return { text: 'Not started', cls: 'plain' };
-    if (paused && paused.keys && paused.pos < paused.keys.length) return { text: 'Paused at card ' + (paused.pos + 1) + ' of ' + paused.keys.length, cls: 'warn' };
+    if (paused) return { text: 'Paused at card ' + (paused.pos + 1) + ' of ' + paused.total, cls: 'warn' };
     if (size) return { text: size.done + ' of ' + size.total + ' practised', cls: size.done ? 'ok' : 'plain' };
     return { text: 'In progress', cls: 'ok' };
+  }
+  function groupsText(c, size) {
+    if (c.id === 'german_a11' && size.core) return size.core + ' Lektionen' + (size.extra ? ' + extras' : '');
+    return plural(size.groups, c.group);
+  }
+  // One tap from here goes straight back to the card (the course consumes the
+  // intent once it opens). A second quick tap changes nothing: the intent is
+  // a single value and the session is only ever resumed, never re-created.
+  function goOn() {
+    if (!target) return;
+    if (target.kind === 'resume') setResumeIntent(target.id);
+    onPick(target.id);
   }
 
   return (
@@ -108,16 +139,18 @@ function CoursePicker({ authenticated, onPick }) {
             <img src={import.meta.env.BASE_URL + 'uniques-logo.png'} alt="UniqueS" />
           </picture>
         </a>
-        <h1 className="home-title">{"Choose what you'd like to practice"}</h1>
+        <h1 className="home-title">{"Choose what you'd like to practise"}</h1>
         <p className="lede">Each course keeps its own plan and progress. You can switch at any time.</p>
 
-        {last ? <section className="continue-card" aria-label="Continue">
+        {last && target ? <section className="continue-card" aria-label="Continue">
           <div>
-            <p className="eyebrow">Continue where you left off</p>
+            <p className="eyebrow">{target.kind === 'resume' ? 'Continue where you left off' : dueThere ? 'Reviews are waiting' : 'Your current course'}</p>
             <div style={{fontFamily:'Montserrat,sans-serif',fontWeight:700,fontSize:'20px'}}>{last.name}</div>
-            <div style={{opacity:.9}}>{status(last).text}</div>
+            <div style={{opacity:.9}}>{target.kind === 'resume' ? 'Paused at card ' + (target.pos + 1) + ' of ' + target.total
+              : dueThere ? plural(dueThere, 'review') + ' due today' : status(last).text}</div>
           </div>
-          <button type="button" className="btn btn-lg" onClick={function() { onPick(last.id); }}>Continue</button>
+          <button type="button" className="btn btn-lg" onClick={goOn}>
+            {target.kind === 'resume' ? 'Resume card ' + (target.pos + 1) : dueThere ? 'Review due items' : "Open today's plan"}</button>
         </section> : null}
 
         <div className="course-grid">
@@ -134,7 +167,7 @@ function CoursePicker({ authenticated, onPick }) {
                 <span className="course-purpose" style={{display:'block'}}>{c.purpose}</span>
                 <span className="course-meta">
                   <span className={'chip ' + st.cls}>{st.text}</span>
-                  {size ? <span className="chip plain">{plural(size.total, c.unit) + ' \u00B7 ' + plural(size.groups, c.group)}</span> : null}
+                  {size ? <span className="chip plain">{plural(size.total, c.unit) + ' \u00B7 ' + groupsText(c, size)}</span> : null}
                   {locked ? <span className="chip plain"><Icon name="lock" />Password needed</span> : null}
                 </span>
                 {size && size.done > 0 ? <span className="course-bar" aria-hidden="true"><i style={{width: Math.max(1, Math.round(size.done / size.total * 100)) + '%'}} /></span> : null}

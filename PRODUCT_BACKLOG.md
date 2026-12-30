@@ -83,16 +83,35 @@ English đã phủ ảnh 100%. Chỉ khoá **Schritte A1 còn thiếu 247/1443 t
 **Vì sao:** các dữ liệu mới này hiện chỉ lưu trên từng máy và trong tệp sao
 lưu. Muốn đồng bộ phải đổi phần máy chủ (cần PM đồng ý và triển khai tay).
 
-### B-039: Kết nối thật với Unis World
+### B-039: (đã bỏ, 2026-12-30)
 
-**Vì sao:** Unis World chưa có đường nhận dữ liệu, nên app chỉ xuất tệp
-(định dạng có số phiên bản, gửi hai lần không cộng trùng). Khi Unis World có
-đường nhận: nối trực tiếp, kèm màn hình xin đồng ý trước khi gửi.
+Quyết định phạm vi của PM: Voca App là ứng dụng học ngoại ngữ độc lập. Mục
+liên kết với hệ thống bên ngoài đã gỡ khỏi sản phẩm và không đưa lại vào lộ
+trình.
 
 ### B-040: Kiểm tra với trình đọc màn hình thật (NVDA / VoiceOver)
 
 **Vì sao:** đã sửa cấu trúc để không lộ đáp án và có nhãn cho mọi nút, nhưng
 mới kiểm tra bằng cây trợ năng của trình duyệt, chưa nghe bằng trình đọc thật.
+
+### B-041: Hỏi lại ngay trong bài những thẻ vừa bấm Again
+
+**Vì sao:** hiện thẻ khó được luyện lại ở cuối bài (nút "Practise these again",
+không đổi lịch). Hỏi lại ngay trong bài có thể giúp nhớ tốt hơn, nhưng phải
+đổi cách lưu phiên học (vị trí, Undo, quay lại bài dở). Chưa làm ở vòng 2 vì
+rủi ro cao hơn lợi ích đã chứng minh; cần thử với người học thật trước.
+
+### B-042: Thống kê riêng cho Nghe / Nói / Đáp lời
+
+**Vì sao:** từ 2026-12-30 mỗi câu trả lời đã ghi kỹ năng thật sự luyện. Khi
+đủ dữ liệu (vài tuần), có thể cho xem kỹ năng nào yếu và gợi ý luyện, vẫn
+dùng chung một lịch ôn.
+
+### B-043: Thêm đoạn hội thoại hai lượt cho chế độ Respond
+
+**Vì sao:** cả khóa Hören & Sprechen mới có 46 / 645 câu có lời hỏi để đáp.
+Muốn Respond thành bài tập chính cần thêm nội dung đã kiểm chứng (không tự
+biến câu kể thành câu hỏi).
 
 ### B-025: Thay dòng "Elaboration" trên mặt sau thẻ bằng thứ có giá trị thật
 

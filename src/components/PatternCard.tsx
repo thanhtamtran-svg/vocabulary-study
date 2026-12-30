@@ -153,11 +153,13 @@ export default React.memo(function PatternCard({ word, flipped, onFlip, mode, tu
     </>;
   } else if (m === 'respond') {
     front = <>
-      <div className="pattern-prompt">Listen, then answer out loud</div>
-      <div className="pattern-cue">{meaning.split(/\s+—\s+/)[0]}</div>
+      <div className="pattern-prompt">Listen, then reply out loud</div>
       <AudioButtons text={meta.turns[0]} primary="Play the question" />
       {textShown
-        ? <div className="pattern-german small" lang="de">{renderSlots(meta.turns[0], 'q')}</div>
+        ? <>
+            <div className="pattern-german small" lang="de">{renderSlots(meta.turns[0], 'q')}</div>
+            <div className="pattern-meaning">{meaning.split(/\s+—\s+/)[0]}</div>
+          </>
         : <button type="button" className="linkish" onClick={function() { setTextShown(true); }}>
             <Icon name="eye" />Show the question text</button>}
     </>;

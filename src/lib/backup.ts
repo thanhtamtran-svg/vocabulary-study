@@ -14,6 +14,18 @@ import { normalizeExtras, Extras } from './prefs';
 
 export const BACKUP_VERSION = 2;
 
+// Fields from retired features (the key-result link removed on 2026-12-30)
+// are neither written to new backups nor read from old ones. An old file
+// that has one still imports all of its learning data. Whatever is already
+// stored on the device is left alone: it is ignored, not erased.
+var RETIRED_EXTRAS = ['unis'];
+function withoutRetired<T>(extras: T): T {
+  if (!extras || typeof extras !== 'object') return extras;
+  var out: any = Object.assign({}, extras);
+  RETIRED_EXTRAS.forEach(function(k) { delete out[k]; });
+  return out;
+}
+
 export function buildBackup(o: {
   course: string; startDate: string; started: boolean; progress; exerciseProgress;
   todayCompleted; completedDate: string; studyDates: string[]; extras: Extras; now: Date;
@@ -28,8 +40,7 @@ export function buildBackup(o: {
     todayCompleted: o.todayCompleted,
     completedDate: o.completedDate,
     studyDates: o.studyDates || [],
-    // The Unis World mapping names a Key Result but no personal data.
-    extras: o.extras,
+    extras: withoutRetired(o.extras),
     exportDate: o.now.toISOString(),
   };
 }
@@ -62,7 +73,7 @@ export function parseBackup(text: string): ParsedBackup {
     todayCompleted: data.todayCompleted || null,
     completedDate: okDate(data.completedDate),
     studyDates: Array.isArray(data.studyDates) ? data.studyDates.filter(okDate) : [],
-    extras: data.extras ? normalizeExtras(data.extras) : null,
+    extras: data.extras ? withoutRetired(normalizeExtras(data.extras)) : null,
     wordCount: Object.keys(data.progress).filter(function(k) { return data.progress[k] && data.progress[k].learned; }).length,
   };
 }

@@ -11,6 +11,57 @@ Các thay đổi nhỏ kiểu typo, comment, format không cần ghi.
 
 ---
 
+## 2026-12-30 — Rà soát vòng 2: lịch ôn đúng lời hứa, Continue một lần bấm, ứng dụng độc lập (nhánh `review-round-2`, CHƯA phát hành)
+
+Làm theo tài liệu "Review Round 2". Nằm trên nhánh riêng, chưa đưa lên trang
+đang chạy.
+
+- **Phạm vi:** Voca App là ứng dụng học ngoại ngữ độc lập. Đã gỡ hẳn phần
+  liên kết với Unis World (mục trong Settings, công tắc, ô nhập, nút xuất
+  tệp, mã và kiểm thử đi kèm). Tệp sao lưu cũ có trường này vẫn nhập được
+  toàn bộ dữ liệu học; tệp sao lưu mới không còn chứa nó; dữ liệu đang nằm
+  trên máy người học không bị xóa, chỉ không còn được dùng.
+- **Sửa lỗi lịch ôn (quan trọng nhất):** luyện thêm (Custom Practice, "luyện
+  lại từ khó") trước đây có thể làm đổi ngày ôn trong vài trường hợp: bấm
+  Again/Hard lên một từ đã ở tầng Strong kéo lần ôn từ 14 ngày về 7 ngày, bấm
+  Easy có thể đẩy lên Mastered. Nay luyện thêm không bao giờ đổi lịch, đúng
+  như lời ứng dụng nói.
+- **Màn hình tổng kết:** không còn câu "they come back tomorrow" đi kèm câu
+  "does not change your review dates". Bài học / ôn tập ghi ngày ôn thật đọc
+  từ dữ liệu ("2 words tomorrow · 4 words in 3 days"). Chỉ một từ khó thì
+  ghi "That word took some effort. Try it once more?" và nút "Practise it
+  again".
+- **Continue ở trang Courses:** một lần bấm mở thẳng thẻ đang dở. Khối
+  Continue chọn theo bài đang dở có câu trả lời gần nhất, không còn bị "cướp"
+  khi chỉ mở xem một khóa khác. Bài dở không mở lại được (nội dung khóa đổi)
+  thì Today nói rõ lý do.
+- **Số liệu, chữ:** "14 Lektionen + extras" thay cho "16 Lektions"; đơn vị
+  học nhỏ gọi thống nhất là "part" (không còn "180 lessons"); "practised"
+  thay cho "learned today"; sửa "Stat", "about 8 new a study day", "Practise
+  the 1 hard one again", các chỗ dùng nhầm practice/practise.
+- **Today:** gọn hơn, không lặp tên bài ba lần; danh sách từ sắp học đóng
+  sẵn và giấu nghĩa; khóa Hören & Sprechen có ô chọn Speak / Listen / Respond
+  ngay dưới nút chính và không lộ câu trả lời; bài dở ghi số thẻ còn lại và
+  thời gian ước lượng.
+- **Tự chấm theo kỹ năng:** câu hỏi và bốn mô tả đổi theo việc vừa làm (nhớ
+  từ / nghe hiểu / nói / đáp lời). Mỗi câu trả lời ghi lại kỹ năng thật sự đã
+  luyện; câu trả lời cũ giữ nguyên là "chưa xác định". Lịch ôn vẫn dùng
+  chung một lịch cho mỗi câu.
+- **Respond:** nói rõ bài sắp học có bao nhiêu câu có lời hỏi để đáp (cả khóa
+  có 46 đoạn hai lượt), thêm nút luyện riêng 10 đoạn hội thoại thật; câu đơn
+  hiện là thẻ Speak và được ghi là Speak. Nghĩa của câu hỏi được giấu cho
+  đến khi người học muốn xem.
+- **Hình trên thẻ:** khung hình gọn hơn; ngay dưới thẻ có mục "Something
+  wrong with the picture?" để ẩn hình hoặc đánh dấu cần xem lại (dùng chung
+  dữ liệu với Manage pictures).
+- **Progress / Settings:** "Learning garden" thành một kiểu xem của mục "By
+  Lektion" (List | Garden), không còn là mục lặp lại; Settings chia nhóm theo
+  việc cần làm, phần Reset ghi rõ tên khóa.
+- **Kiểm thử:** 399 kiểm thử tự động đạt (thêm 20 cái cho vòng này), dựng
+  bản chạy thành công, đã bấm thử trên trình duyệt ở bề ngang 320 / 390 /
+  768 / 1365 / 1440 và chế độ tối. Ảnh trước / sau:
+  `docs/screenshots/2026-12-30-round2/`.
+
 ## 2026-12-30 — Làm lại trải nghiệm học: kế hoạch hôm nay, thẻ học, tiến độ (phát hành 2026-12-30, từ nhánh `ux-overhaul-2026-12`)
 
 Thay đổi lớn theo tài liệu rà soát UI/UX. Nằm trên nhánh riêng, chưa đưa
@@ -43,8 +94,8 @@ lên web thật. Máy chủ và dữ liệu trên mạng **không đổi**.
   đánh dấu yêu thích, xem quá 100 kết quả, luyện riêng nhóm từ đã chọn
   (không làm đổi lịch ôn).
 - **Settings:** nhịp học, ngày nghỉ, sao lưu/khôi phục có bản an toàn, quản
-  lý hình (ẩn / dùng hình riêng / đánh dấu, chỉ trên máy), xuất tệp cho Unis
-  World (không gửi gì đi), đặt lại khóa bằng cách gõ RESET.
+  lý hình (ẩn / dùng hình riêng / đánh dấu, chỉ trên máy), đặt lại khóa bằng
+  cách gõ RESET.
 - **Giao diện:** bộ màu mới (sáng + tối) đạt chuẩn tương phản AA, vùng bấm
   tối thiểu 44px, chạy từ màn hình 320px tới 1440px.
 - **Màu sắc (làm lại sau góp ý "xấu hơn bản cũ"):** nền kem ấm như bản cũ,

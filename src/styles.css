@@ -671,3 +671,14 @@ html[data-theme="dark"] .btn-primary{background:var(--brand);box-shadow:none}
 .tag-gram{background:#E9EFE5;color:#3F5636}
 .tag-expr,.tag-found{background:#FBF1D6;color:#6F520A}
 .switch[aria-checked="true"]{background:var(--teal);border-color:var(--teal)}
+
+/* ---- REVIEW ROUND 2 (2026-12-30) ---- */
+.mode-strip{margin:12px 0;padding:12px 14px;border-radius:var(--r-md);background:var(--card-bg);border:1px solid var(--card-border)}
+.mode-strip .seg-toggle{margin:0;flex:1 1 230px;max-width:340px}
+.mode-strip .seg-toggle button{min-width:0}
+.word-preview .m:empty{display:none}
+/* pictures: never taller than the card needs, and no empty band around a narrow image */
+.fc-pic{aspect-ratio:auto;max-height:240px}
+.fc-pic img{height:auto;max-height:240px}
+.fc-pic.empty{aspect-ratio:3/2}
+.seg-toggle button{min-width:48px}

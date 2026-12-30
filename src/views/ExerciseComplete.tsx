@@ -122,7 +122,7 @@ export default React.memo(function ExerciseComplete({
             className="btn btn-secondary"
             style={{flex:1}}
             onClick={startExercise}
-          >Practice Again</button> : null}
+          >Practise again</button> : null}
         </div>
       </div>
     </div>

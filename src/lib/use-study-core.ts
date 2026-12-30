@@ -36,6 +36,8 @@ export type StudyCoreOptions = {
   studyDatesKey: string;
   learnKind?: string;                 // time-log bucket for new material ('learn' | 'speak')
   onSaveError?: () => void;
+  // Courses with several ways to practise one card say which one is in use.
+  skillFor?: (key: string) => string | undefined;
   // Backup / restore / reset: the app owns these pieces of state.
   snapshot: () => { startDate: string; started: boolean; todayCompleted: any; completedDate: string; studyDates: string[] };
   applyRestored: (r: { progress: any; exerciseProgress: any; studyDates: string[]; startDate: string; started: boolean }) => void;
@@ -82,6 +84,15 @@ export function useStudyCore(o: StudyCoreOptions) {
   var [savedMain, setSavedMain] = useState<CardSession | null>(function() {
     return validateSession(loadRawSession(o.storageKey, 'main'), function(k) { return o.idxForKey(k) !== undefined; });
   });
+  // A paused lesson that can no longer be resumed (the course content changed
+  // under it). Said once on Today instead of silently starting from scratch.
+  var [staleSession, setStaleSession] = useState(function() {
+    var raw = loadRawSession(o.storageKey, 'main');
+    if (!raw || typeof raw !== 'object' || raw.done) return false;
+    if (Array.isArray(raw.keys) && typeof raw.pos === 'number' && raw.pos >= raw.keys.length) return false;
+    return !validateSession(raw, function(k) { return o.idxForKey(k) !== undefined; });
+  });
+  var dismissStale = useCallback(function() { setStaleSession(false); saveRawSession(o.storageKey, null, 'main'); }, [o.storageKey]);
   var [savedPractice, setSavedPractice] = useState<CardSession | null>(function() {
     return validateSession(loadRawSession(o.storageKey, 'practice'), function(k) { return o.idxForKey(k) !== undefined; });
   });
@@ -157,7 +168,6 @@ export function useStudyCore(o: StudyCoreOptions) {
     setActive(s); setSavedSlot(slot, null); persist(s);
     setFlipped(false); setHintUsed(false); setStreakInRow(0);
     shownAt.current = Date.now();
-    rememberCourse(o.courseId);
     return true;
   }, [o.keyFor, o.storageKey]);
 
@@ -167,7 +177,6 @@ export function useStudyCore(o: StudyCoreOptions) {
     setActive(saved); setSavedSlot(sl, null);
     setFlipped(false); setHintUsed(false); setStreakInRow(0);
     shownAt.current = Date.now();
-    rememberCourse(o.courseId);
     return true;
   }, []);
 
@@ -245,8 +254,11 @@ export function useStudyCore(o: StudyCoreOptions) {
     if (now < lockUntil.current) return;
     var s = activeRef.current;
     if (!s || s.done) return;
-    var res = applyRating(progressRef.current, s, conf, { todayKey: todayKey, now: now, hint: hintUsedRef.current });
+    var res = applyRating(progressRef.current, s, conf, { todayKey: todayKey, now: now, hint: hintUsedRef.current,
+      skill: skillRef.current ? skillRef.current(s.keys[s.pos]) : undefined });
     if (!res) return;
+    // "Continue" on the course picker follows real answers, not page views.
+    rememberCourse(o.courseId);
     lockUntil.current = now + 350;
     var session = Object.assign({}, res.session, { activeMs: (s.activeMs || 0) + takeElapsed(now) });
     progressRef.current = res.progress;
@@ -258,6 +270,8 @@ export function useStudyCore(o: StudyCoreOptions) {
   }, [todayKey]);
   var hintUsedRef = useRef(false);
   hintUsedRef.current = hintUsed;
+  var skillRef = useRef<((key: string) => string | undefined) | null>(null);
+  skillRef.current = o.skillFor || null;
 
   var undo = useCallback(function() {
     var s = activeRef.current;
@@ -497,7 +511,7 @@ export function useStudyCore(o: StudyCoreOptions) {
     restToday: isRestDay(o.today, prefs.restDays), todayKey: todayKey, PACES: PACES,
     exportBackup: exportBackup, readImportFile: readImportFile, pendingImport: pendingImport, confirmImport: confirmImport,
     cancelImport: cancelImport, importError: importError, recovery: recovery, restoreRecovery: restoreRecovery,
-    resetCourse: resetCourse,
+    resetCourse: resetCourse, staleSession: staleSession, dismissStale: dismissStale,
   };
 }
 

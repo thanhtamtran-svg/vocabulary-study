@@ -20,9 +20,14 @@ export function getMemoryStage(wordProgress: any): number {
   var reviews = wordProgress.reviews || [];
   if (reviews.length === 0) return 1;
 
-  // Check if the most recent review was a failure (conf 1-2)
-  var recentReviews = reviews.slice().reverse();
+  // The most recent rating that belongs to the schedule. Extra practice
+  // (type 'practice': Custom Practice, a card opened from Browse) is logged
+  // but must never move a review date, so it is skipped here. Before
+  // 2026-12-30 a practice "Again" on a Strong word pulled its next review
+  // from 14 days to 7, and a practice "Easy" could promote it to Mastered.
+  var recentReviews = reviews.filter(function(r: any) { return r && r.type !== 'practice'; }).reverse();
   var lastReview = recentReviews[0];
+  if (!lastReview) return 1;
 
   // If last review was "No idea" or "Partial", drop to stage 1
   if (lastReview && lastReview.conf <= 2 && (lastReview.type === 'review' || lastReview.type === 'learn')) {

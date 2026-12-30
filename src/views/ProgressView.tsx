@@ -4,7 +4,7 @@ import Icon from '../components/Icon';
 import { MEMORY_STAGES } from '../lib/constants';
 import { dateKey, parseDate, addDays } from '../lib/dates';
 import { attentionList } from '../lib/review';
-import { dayStats, weekDays, weekSummary, stageCounts, uniqueKeys, gardenPlots, GROWTH_NAMES, REFLECTION_QUESTIONS, reflectionWeek } from '../lib/stats';
+import { dayStats, weekDays, weekSummary, stageCounts, uniqueKeys, gardenPlots, GROWTH_NAMES, REFLECTION_QUESTIONS, reflectionWeek, skillCounts } from '../lib/stats';
 import { minutesByDay } from '../lib/time-log';
 import { weekStart } from '../lib/plan';
 import { formatMinutes, formatMonthDay, formatShort, plural, pluralWord } from '../lib/text';
@@ -25,7 +25,7 @@ function Plant({ growth }: { growth: number }) {
   </svg>;
 }
 
-export default React.memo(function ProgressView({ shell, core, course, actions, prefs, progress, exerciseProgress, today, dailyStreak, openBrowse }: any) {
+export default React.memo(function ProgressView({ shell, core, course, actions, prefs, setPrefs, progress, exerciseProgress, today, dailyStreak, openBrowse }: any) {
   var item = course.itemLabel, items = pluralWord(2, item);
   var extras = core.extras;
   var u = useMemo(function() { return uniqueKeys(course.words.length, course.keyFor); }, [course.words]);
@@ -46,6 +46,8 @@ export default React.memo(function ProgressView({ shell, core, course, actions, 
     return prefs.garden ? gardenPlots(progress, course.cats, function(wi) { return course.words[wi][2]; }, course.words.length, course.keyFor) : [];
   }, [prefs.garden, progress]);
   var ov = core.overview;
+  var groupName = course.groupLabel === 'Lektion' ? 'Lektion' : course.groupLabel.toLowerCase();
+  var skills = useMemo(function() { return course.isPattern ? skillCounts(progress, u.keys) : null; }, [progress, u]);
 
   // ---- weekly reflection -------------------------------------------------
   var invited = prefs.reflection ? reflectionWeek(extras, by, today) : null;
@@ -183,40 +185,45 @@ export default React.memo(function ProgressView({ shell, core, course, actions, 
 
         <h2>The course</h2>
         <section className="card" aria-label="Course progress">
-          <div className="row between"><span>{'Lessons completed'}</span><strong>{lessonsDone + ' of ' + course.batches.length}</strong></div>
-          <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={course.batches.length} aria-valuenow={lessonsDone} aria-label="Lessons completed">
+          <div className="row between"><span>{'Parts completed'}</span><strong>{lessonsDone + ' of ' + course.batches.length}</strong></div>
+          <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={course.batches.length} aria-valuenow={lessonsDone} aria-label="Parts completed">
             <div className="progress-fill" style={{width: (course.batches.length ? lessonsDone / course.batches.length * 100 : 0) + '%'}} />
           </div>
           {core.finishDate && core.plan.state !== 'finished' ? <p className="small muted">
-            {'At your current plan (about ' + Math.round(core.itemsPerDay) + ' new a study day) you would reach the last ' + item + ' around ' + formatMonthDay(core.finishDate) + '. This is a projection, not a deadline.'}
+            {'At your current plan (about ' + plural(Math.round(core.itemsPerDay), 'new ' + item) + ' per study day) you would reach the last ' + item + ' around ' + formatMonthDay(core.finishDate) + '. This is a projection, not a deadline.'}
           </p> : null}
-          <h3 style={{marginTop:'14px'}}>{'By ' + course.groupLabel.toLowerCase()}</h3>
-          {gardenOrTopics(course, progress, u).map(function(c) {
+          <div className="row between wrap" style={{marginTop:'14px'}}>
+            <h3 style={{margin:0}}>{'By ' + groupName}</h3>
+            <div className="seg-toggle" role="group" aria-label={'Show each ' + groupName + ' as'}>
+              <button type="button" className={!prefs.garden ? 'active' : ''} aria-pressed={!prefs.garden} onClick={function() { setPrefs({ garden: false }); }}>List</button>
+              <button type="button" className={prefs.garden ? 'active' : ''} aria-pressed={!!prefs.garden} onClick={function() { setPrefs({ garden: true }); }}>Garden</button>
+            </div>
+          </div>
+          {!prefs.garden ? gardenOrTopics(course, progress, u).map(function(c) {
             return <button type="button" key={c.cat} className="cat-row" style={{width:'100%',background:'none',border:'none',borderBottom:'1px solid var(--row-border)',textAlign:'left',minHeight:'52px',color:'inherit'}}
               onClick={function() { openBrowse({ cat: c.cat }); }} aria-label={c.name + ': ' + c.done + ' of ' + c.total + ' practised. Show them.'}>
               <span style={{overflowWrap:'anywhere'}}>{c.name}</span>
               <span className="small muted">{c.done + ' / ' + c.total}</span>
               <div className="progress-bar"><div className="progress-fill" style={{width: (c.done / c.total * 100) + '%', background:'var(--brand)'}} /></div>
             </button>;
-          })}
-        </section>
-
-        {prefs.garden ? <>
-          <h2>Learning garden</h2>
-          <section className="card" aria-label="Learning garden">
-            <p className="small muted">{'One plant per ' + course.groupLabel.toLowerCase() + '. It grows only from what you actually remember (the same memory stages as above) and it never wilts.'}</p>
+          }) : <>
+            <p className="small muted" style={{marginTop:'8px'}}>{'The same numbers as the list, drawn as one plant per ' + groupName + '. A plant grows only from what you actually remember, and it never wilts.'}</p>
             <div className="garden">
               {plots.map(function(p) {
                 return <button type="button" className="plot" key={p.cat} onClick={function() { openBrowse({ cat: p.cat }); }}
                   aria-label={p.name + ': ' + GROWTH_NAMES[p.growth] + '. ' + p.practised + ' of ' + p.total + ' practised.'}>
                   <Plant growth={p.growth} />
                   <span className="t">{p.name}</span>
-                  <span className="c">{GROWTH_NAMES[p.growth] + ' · ' + p.practised + ' / ' + p.total}</span>
+                  <span className="c">{GROWTH_NAMES[p.growth] + ' \u00B7 ' + p.practised + ' / ' + p.total}</span>
                 </button>;
               })}
             </div>
-          </section>
-        </> : null}
+          </>}
+          {skills ? <p className="small muted" style={{marginTop:'12px'}}>
+            {'How you practised (answers recorded since this was added): ' + ['speak', 'listen', 'respond'].map(function(k) { return capitalizeFirst(k) + ' ' + skills[k]; }).join(' \u00B7 ') +
+              (skills.unknown ? ' \u00B7 earlier answers without a recorded skill: ' + skills.unknown : '') + '.'}
+          </p> : null}
+        </section>
 
         {prefs.reflection ? <>
           <h2>Weekly reflection</h2>

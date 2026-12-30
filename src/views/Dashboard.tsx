@@ -7,6 +7,7 @@ import { capitalize, formatDay, formatShort, plural, pluralWord, relativeDay } f
 import { REVIEW_SESSION_SMALL } from '../lib/use-study-core';
 import { dayStats, reflectionWeek } from '../lib/stats';
 import { CARD_MODES } from './SessionView';
+import { effectiveMode } from '../components/PatternCard';
 
 // Home: today's plan. One recommended action at a time, in this order:
 // continue an unfinished session > reviews that are due > new material >
@@ -26,7 +27,23 @@ export default React.memo(function Dashboard({
   var due = ov.dueCount;
   var future = plan.state === 'future';
   var finished = nextBatch === null;
-  var [showAll, setShowAll] = useState(false);
+  var [showMeanings, setShowMeanings] = useState(false);
+  // Respond needs a real two-turn exchange. Count them honestly, for this
+  // lesson and for the whole course, instead of quietly falling back.
+  var replyInChunk = useMemo(function() {
+    return course.isPattern ? chunk.filter(function(wi) { return effectiveMode(course.getWord(wi), 'respond') === 'respond'; }).length : 0;
+  }, [chunk, course.isPattern]);
+  var replyPool = useMemo(function() {
+    if (!course.isPattern) return [];
+    var met = [], rest = [];
+    for (var wi = 0; wi < course.words.length; wi++) {
+      if (effectiveMode(course.getWord(wi), 'respond') !== 'respond') continue;
+      var p = progress[course.keyFor(wi)];
+      (p && p.learned ? met : rest).push(wi);
+    }
+    return met.concat(rest);   // the ones already met come first
+  }, [course.isPattern, course.words, progress]);
+  var perCard = est.minutes > 0 && (core.newPlanned + ov.dueCount) > 0 ? est.minutes / (core.newPlanned + Math.min(ov.dueCount, REVIEW_SESSION_SMALL * 2)) : 0;
   // Tips only (the list also holds quotes; those stay out of the plan screen).
   var tip = useMemo(function() {
     var tips = SCIENCE_TIPS.slice(0, 15);
@@ -45,7 +62,8 @@ export default React.memo(function Dashboard({
     var left = saved.keys.length - saved.pos;
     hero = { eyebrow: 'Pick up where you left off',
       title: saved.kind === 'review' ? 'Continue your review' : 'Continue your lesson',
-      lead: 'You stopped at card ' + (saved.pos + 1) + ' of ' + saved.keys.length + '. ' + plural(left, 'card') + ' to go.',
+      lead: 'You stopped at card ' + (saved.pos + 1) + ' of ' + saved.keys.length + '. ' + plural(left, 'card') + ' to go' +
+        (perCard ? ', about ' + Math.max(1, Math.round(perCard * left)) + ' min' : '') + '.',
       primary: { label: 'Resume from card ' + (saved.pos + 1), run: function() { actions.resume('main'); } },
       links: [{ label: 'Start over', run: function() { actions.startOver('main'); } }] };
   } else if (due > 0) {
@@ -95,12 +113,12 @@ export default React.memo(function Dashboard({
   var newRow = future ? { done: false, text: 'New ' + items, sub: 'Starts ' + formatShort(plan.startsOn) }
     : plan.restToday ? { done: true, text: 'Rest day', sub: 'No new ' + items + ' planned' }
     : finished ? { done: true, text: 'New ' + items, sub: 'All introduced' }
-    : core.newPlanned > 0 ? { done: false, text: plural(core.newPlanned, 'new ' + item), sub: act.newToday ? plural(act.newToday, item) + ' already learned today' : batchLabel(nextBatch) }
-    : { done: true, text: 'New ' + items + ' done', sub: plural(act.newToday, 'new ' + item) + ' learned today' };
+    : core.newPlanned > 0 ? { done: false, text: plural(core.newPlanned, 'new ' + item), sub: act.newToday ? plural(act.newToday, 'new ' + item) + ' already practised today' : '' }
+    : { done: true, text: 'New ' + items + ' done', sub: plural(act.newToday, 'new ' + item) + ' practised today' };
 
   var statusLine = plan.state === 'behind'
-    ? 'You are ' + plural(plan.behindBy, plan.unit === 'group' ? 'lesson' : item) + ' behind the plan you set. No need to catch up in one go.'
-    : plan.state === 'ahead' ? 'You are ' + plural(plan.aheadBy, plan.unit === 'group' ? 'lesson' : item) + ' ahead of your plan.'
+    ? 'You are ' + plural(plan.behindBy, plan.unit === 'group' ? 'part' : item) + ' behind the plan you set. No need to catch up in one go.'
+    : plan.state === 'ahead' ? 'You are ' + plural(plan.aheadBy, plan.unit === 'group' ? 'part' : item) + ' ahead of your plan.'
     : plan.state === 'on_track' ? 'You are on plan.' : '';
 
   var streakMsg = dailyStreak.status === 'warning' && !dailyStreak.studiedToday ? 'Study today to keep your streak going.'
@@ -129,6 +147,34 @@ export default React.memo(function Dashboard({
           </div> : null}
         </section>
 
+        {core.staleSession ? <div className="notice warn" role="status">
+          <Icon name="alert" />
+          <div>Your paused lesson could not be reopened because the course content has changed since. The answers you had already given are saved. You can start the lesson again below.
+            <div><button type="button" className="linkish" onClick={core.dismissStale}>OK</button></div>
+          </div>
+        </div> : null}
+
+        {course.isPattern && setCardMode ? <section className="mode-strip" aria-label="Practice mode">
+          <div className="row between wrap">
+            <span className="small" style={{fontWeight:600}}>Practise by</span>
+            <div className="seg-toggle" role="group" aria-label="Practice mode">
+              {CARD_MODES.map(function(m) {
+                return <button type="button" key={m.id} className={cardMode === m.id ? 'active' : ''} aria-pressed={cardMode === m.id}
+                  onClick={function() { setCardMode(m.id); setShowMeanings(false); }}>{m.label}</button>;
+              })}
+            </div>
+          </div>
+          <p className="small muted" style={{marginTop:'6px'}}>
+            {CARD_MODES.filter(function(m) { return m.id === cardMode; }).map(function(m) { return m.desc; })[0]}
+            {cardMode === 'respond' && chunk.length && !finished ? ' ' + (replyInChunk
+              ? replyInChunk + ' of the ' + chunk.length + ' in the next lesson ' + (replyInChunk === 1 ? 'has' : 'have') + ' a question to reply to; the others are practised as Speak.'
+              : 'None of the ' + chunk.length + ' in the next lesson has a question to reply to, so they are practised as Speak.') : ''}
+          </p>
+          {cardMode === 'respond' && replyPool.length ? <button type="button" className="linkish"
+            onClick={function() { actions.custom(replyPool.slice(0, 10), { title: 'Reply practice' }); }}>
+            {'Practise 10 real exchanges (' + replyPool.length + ' in this course)'}</button> : null}
+        </section> : null}
+
         {core.advice && !saved && !future ? <div className="notice info">
           <Icon name="clock" />
           <div>
@@ -151,9 +197,8 @@ export default React.memo(function Dashboard({
         <section className="card" aria-label="Today at a glance">
           <div className="row between wrap">
             <h2 style={{margin:0}}>Today at a glance</h2>
-            {estText && !future ? <span className="chip plain"><Icon name="clock" />{estText}</span> : null}
+            {estText && !future ? <span className="chip plain" title={est.measured ? 'Based on your own recent pace on this device.' : 'A rough estimate until the app has seen a few of your sessions.'}><Icon name="clock" />{estText}</span> : null}
           </div>
-          {estText && !future ? <p className="tiny muted">{est.measured ? 'Time based on your own recent pace on this device.' : 'The time is a rough estimate until the app has seen a few of your sessions.'}</p> : null}
           <ul className="plan-list">
             {[reviewRow, newRow].map(function(r, i) {
               return <li key={i}>
@@ -181,7 +226,7 @@ export default React.memo(function Dashboard({
           </div>
         </div> : null}
 
-        {!finished && chunk.length ? <section className="card" aria-label="Next lesson">
+        {!finished && chunk.length && !saved ? <section className="card" aria-label="Next lesson">
           <div className="focus-row">
             <div>
               <p className="eyebrow">Next lesson</p>
@@ -196,37 +241,35 @@ export default React.memo(function Dashboard({
                     var st = lektionStats[ci] || {total: 0, done: 0, next: null};
                     if (!st.total) return null;
                     return <option key={ci} value={ci} disabled={st.next === null}>
-                      {name + ' (' + st.done + ' of ' + plural(st.total, 'lesson') + (st.next === null ? ', done' : '') + ')'}
+                      {name + ' (' + st.done + ' of ' + plural(st.total, 'part') + (st.next === null ? ', done' : '') + ')'}
                     </option>;
                   })}
                 </select>) : null}
           </div>
           {focusCat !== null && lektionStats && lektionStats[focusCat] ? <p className="small muted">
-            {'You chose to focus on this ' + course.groupLabel + ': ' + lektionStats[focusCat].done + ' of ' + plural(lektionStats[focusCat].total, 'lesson') + ' done.'}
+            {'You chose to focus on this ' + course.groupLabel + ': ' + lektionStats[focusCat].done + ' of ' + plural(lektionStats[focusCat].total, 'part') + ' done.'}
           </p> : null}
-          <ul className="word-preview">
-            {(showAll ? chunk : chunk.slice(0, 4)).map(function(wi) {
-              var wd = course.getWord(wi);
-              return <li key={wi}>
-                <span className={'tag ' + wd.typeClass} style={{justifySelf:'start'}}>{String(wd.type).slice(0, 4)}</span>
-                <span className="w" lang={course.lang}>{wd.german}</span>
-                <span className="m">{wd.english}</span>
-              </li>;
-            })}
-          </ul>
-          {chunk.length > 4 ? <button type="button" className="linkish" aria-expanded={showAll} onClick={function() { setShowAll(!showAll); }}>
-            {showAll ? 'Show fewer' : 'Show all ' + chunk.length}</button> : null}
-          {course.isPattern && setCardMode ? <div style={{marginTop:'10px'}}>
-            <p className="small" style={{fontWeight:600,marginBottom:'6px'}}>How do you want to practise?</p>
-            <div className="mode-picker" role="group" aria-label="Practice mode">
-              {CARD_MODES.map(function(m) {
-                return <button type="button" key={m.id} className="choice" aria-pressed={cardMode === m.id}
-                  onClick={function() { setCardMode(m.id); }}>
-                  <strong>{m.label}</strong><span>{m.desc}</span>
-                </button>;
-              })}
-            </div>
-          </div> : null}
+          {course.isPattern && cardMode !== 'speak'
+            ? <p className="small muted">{plural(chunk.length, item) + '. They stay hidden here so that you can try them by ear first.'}</p>
+            : <details className="more" onToggle={function(e) { if (!(e.target as HTMLDetailsElement).open) setShowMeanings(false); }}>
+              <summary>{course.isPattern ? 'See the ' + plural(chunk.length, 'situation') + ' you will be asked about' : 'Preview the ' + plural(chunk.length, item) + ' (meanings hidden)'}</summary>
+              <div className="more-body">
+                <ul className="word-preview">
+                  {chunk.map(function(wi) {
+                    var wd = course.getWord(wi);
+                    // Speak: the situation is the prompt, the German is the answer and stays out.
+                    return course.isPattern ? <li key={wi}><span className="m" style={{gridColumn:'1 / -1'}}>{(wd.meta && wd.meta.cue) || wd.english}</span></li>
+                      : <li key={wi}>
+                        <span className={'tag ' + wd.typeClass} style={{justifySelf:'start'}}>{wd.type}</span>
+                        <span className="w" lang={course.lang}>{wd.german}</span>
+                        <span className="m">{showMeanings ? wd.english : ''}</span>
+                      </li>;
+                  })}
+                </ul>
+                {!course.isPattern ? <button type="button" className="linkish" aria-pressed={showMeanings} onClick={function() { setShowMeanings(!showMeanings); }}>
+                  {showMeanings ? 'Hide the meanings' : 'Show the meanings'}</button> : null}
+              </div>
+            </details>}
         </section> : null}
 
         <section className="card" aria-label="Streak">

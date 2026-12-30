@@ -8,8 +8,6 @@ import { dateKey, parseDate } from '../lib/dates';
 import { VAPID_PUBLIC_KEY } from '../lib/constants';
 import { PACES } from '../lib/plan';
 import { formatDay, formatMonthDay, plural, pluralWord } from '../lib/text';
-import { dayStats } from '../lib/stats';
-import { buildUnisExport, UNIS_UNITS } from '../lib/unis';
 import { RestDayPicker } from './SetupScreen';
 import { CARD_MODES } from './SessionView';
 import ImageLibrary from './ImageLibrary';
@@ -89,13 +87,6 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
     onClick={function() { onChange(!on); }} />;
 }
 
-function download(name: string, text: string, type: string) {
-  var blob = new Blob([text], { type: type });
-  var url = URL.createObjectURL(blob);
-  var a = document.createElement('a');
-  a.href = url; a.download = name; a.click();
-  URL.revokeObjectURL(url);
-}
 
 export default React.memo(function SettingsView({
   shell, core, course, sync, prefs, setPrefs, subview,
@@ -119,7 +110,7 @@ export default React.memo(function SettingsView({
   var [resetText, setResetText] = useState('');
   var [startDraft, setStartDraft] = useState('');
   var fileRef = useRef<HTMLInputElement>(null);
-  var extras = core.extras, unis = extras.unis;
+  var extras = core.extras;
   var syncEmail = shell.syncEmail, syncStatus = shell.syncStatus;
   var pace = core.pace;
   var avgGroup = Math.round(core.counts.itemsTotal / Math.max(1, course.batches.length));
@@ -128,23 +119,11 @@ export default React.memo(function SettingsView({
     return <ImageLibrary shell={shell} core={core} course={course} prefs={prefs} />;
   }
 
-  function setUnis(patch) {
-    core.updateExtras(function(x) { return Object.assign({}, x, { unis: Object.assign({}, x.unis, patch) }); });
-  }
-  function exportUnis() {
-    var mins = {};
-    core.timeLog.forEach(function(s) { mins[s.d] = (mins[s.d] || 0) + s.ms / 60000; });
-    var file = buildUnisExport({ course: course.id, courseTitle: course.title, krId: unis.krId.trim(), krName: unis.krName.trim(),
-      unit: unis.unit, byDay: dayStats(progress, course.idxForKey), minutesByDay: mins, now: new Date() });
-    download('unis-world_' + course.id + '_' + core.todayKey + '.json', JSON.stringify(file, null, 2), 'application/json');
-    toast.success('File saved to this device. Nothing was sent to Unis World.');
-  }
-
   var paceChoices = [
     { id: 'light', label: PACES.light.label, line: plural(PACES.light.perDay, 'new ' + item) + ' a day' },
     { id: 'regular', label: PACES.regular.label, line: plural(PACES.regular.perDay, 'new ' + item) + ' a day' },
     { id: 'intensive', label: PACES.intensive.label, line: plural(PACES.intensive.perDay, 'new ' + item) + ' a day' },
-    { id: 'group', label: 'Lesson by lesson', line: 'One whole lesson a day (about ' + avgGroup + ')' },
+    { id: 'group', label: 'Part by part', line: 'One whole part of a ' + (course.groupLabel === 'Lektion' ? 'Lektion' : course.groupLabel.toLowerCase()) + ' a day (about ' + plural(avgGroup, item) + ')' },
   ];
 
   return (
@@ -197,8 +176,8 @@ export default React.memo(function SettingsView({
           </div>
         </section>
 
-        <h2>Cards and practice</h2>
-        <section className="card" aria-label="Cards and practice">
+        <h2>How you practise</h2>
+        <section className="card" aria-label="How you practise">
           {setCardMode ? <>
             <h3>Practice mode</h3>
             <div className="mode-picker" role="radiogroup" aria-label="Practice mode">
@@ -211,10 +190,6 @@ export default React.memo(function SettingsView({
             </div>
             <p className="small muted" style={{margin:'6px 0 10px'}}>The app plays audio and shows text. It does not listen to you or score your pronunciation.</p>
           </> : null}
-          {course.hasImages !== false ? <div className="settings-row">
-            <div><div style={{fontWeight:600}}>Pictures on cards</div><div className="desc">Turn off to save data or to focus on the words.</div></div>
-            <Switch on={prefs.images} onChange={function(v) { setPrefs({ images: v }); }} label="Pictures on cards" />
-          </div> : null}
           <div className="settings-row">
             <div><div style={{fontWeight:600}}>Feedback after a session</div><div className="desc">One sentence about how the session went, from your own answers.</div></div>
             <Switch on={prefs.feedback} onChange={function(v) { setPrefs({ feedback: v }); }} label="Feedback after a session" />
@@ -223,10 +198,14 @@ export default React.memo(function SettingsView({
             <div><div style={{fontWeight:600}}>Weekly reflection</div><div className="desc">Three short questions at the end of the week, on the Progress page.</div></div>
             <Switch on={prefs.reflection} onChange={function(v) { setPrefs({ reflection: v }); }} label="Weekly reflection" />
           </div>
-          <div className="settings-row">
-            <div><div style={{fontWeight:600}}>Learning garden</div><div className="desc">{'A plant per ' + course.groupLabel.toLowerCase() + ' on the Progress page. It only reflects what you remember.'}</div></div>
-            <Switch on={prefs.garden} onChange={function(v) { setPrefs({ garden: v }); }} label="Learning garden" />
-          </div>
+</section>
+
+        <h2>Pictures and appearance</h2>
+        <section className="card" aria-label="Pictures and appearance">
+          {course.hasImages !== false ? <div className="settings-row">
+            <div><div style={{fontWeight:600}}>Pictures on cards</div><div className="desc">Turn off to save data or to focus on the words.</div></div>
+            <Switch on={prefs.images} onChange={function(v) { setPrefs({ images: v }); }} label="Pictures on cards" />
+          </div> : null}
           <div className="settings-row">
             <div><div style={{fontWeight:600}}>Dark mode</div></div>
             <Switch on={darkMode} label="Dark mode" onChange={function(v) {
@@ -238,7 +217,7 @@ export default React.memo(function SettingsView({
           </div>
           {course.hasImages ? <button type="button" className="btn btn-secondary" style={{marginTop:'10px'}} onClick={function() { shell.onNavigate('images'); }}>
             <Icon name="image" />Manage pictures</button> : null}
-        </section>
+                </section>
 
         <h2>Sync between devices</h2>
         <section className="card" aria-label="Sync between devices">
@@ -359,31 +338,7 @@ export default React.memo(function SettingsView({
         </section>
         <ImportDialog core={core} itemLabel={item} onDone={function(ok) { if (ok) toast.success('Backup imported.'); }} />
 
-        <h2>Unis World</h2>
-        <section className="card" aria-label="Unis World">
-          <p className="small muted">Count your study towards a key result in Unis World. There is no direct connection yet, so the app prepares a file that you add in Unis World yourself. Nothing is sent from here.</p>
-          <div className="settings-row">
-            <div><div style={{fontWeight:600}}>Prepare progress for a key result</div></div>
-            <Switch on={unis.enabled} onChange={function(v) { setUnis({ enabled: v }); }} label="Prepare progress for a key result" />
-          </div>
-          {unis.enabled ? <>
-            <label className="field" htmlFor="kr-name">Key result name</label>
-            <input id="kr-name" type="text" maxLength={120} value={unis.krName} placeholder="e.g. Learn 300 German words this quarter"
-              onChange={function(e) { setUnis({ krName: e.target.value }); }} />
-            <label className="field" htmlFor="kr-id">Key result ID in Unis World (if you have one)</label>
-            <input id="kr-id" type="text" maxLength={80} value={unis.krId} onChange={function(e) { setUnis({ krId: e.target.value }); }} />
-            <label className="field" htmlFor="kr-unit">What should count?</label>
-            <select id="kr-unit" value={unis.unit} style={{width:'100%'}} onChange={function(e) { setUnis({ unit: e.target.value }); }}>
-              {UNIS_UNITS.map(function(u) { return <option key={u.id} value={u.id}>{u.label}</option>; })}
-            </select>
-            <p className="small muted" style={{marginTop:'6px'}}>{UNIS_UNITS.filter(function(u) { return u.id === unis.unit; })[0].desc}</p>
-            <p className="small muted">The file holds one total per day for this course. It does not contain your email, notes, audio or word list. Adding the same file twice does not count anything twice.</p>
-            <button type="button" className="btn btn-secondary" style={{marginTop:'10px'}} onClick={exportUnis}>
-              <Icon name="download" />Save the file for Unis World</button>
-          </> : null}
-        </section>
-
-        <h2>Reset</h2>
+        <h2>{'Reset ' + course.title}</h2>
         <section className="card" aria-label="Reset">
           <p className="small muted">{'Clears your progress in ' + course.title + ' on this device only. Other courses are not touched. A safety copy is kept here so you can undo it.'}</p>
           {syncEmail ? <p className="notice warn"><Icon name="alert" /><span>Sync will be turned off on this device first. The online copy is not deleted, and connecting again would bring the progress back.</span></p> : null}

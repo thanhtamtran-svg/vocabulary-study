@@ -137,3 +137,17 @@ export function reflectionWeek(extras, by: Record<string, DayStat>, today: Date)
   var done = (extras.reflections || []).some(function(r) { return r.week === s.week && !r.draft; });
   return done ? null : s.week;
 }
+
+// How many scheduled or practice answers were given in each skill. Answers
+// from before the skill was recorded stay "unknown": they are never guessed.
+export function skillCounts(progress, keys: string[]) {
+  var out = { speak: 0, listen: 0, respond: 0, unknown: 0 };
+  keys.forEach(function(k) {
+    var wp = sweepUndone((progress || {})[k]);
+    ((wp && wp.reviews) || []).forEach(function(r) {
+      if (!r || (r.type !== 'learn' && r.type !== 'review' && r.type !== 'practice')) return;
+      if (r.skill === 'speak' || r.skill === 'listen' || r.skill === 'respond') out[r.skill]++; else out.unknown++;
+    });
+  });
+  return out;
+}

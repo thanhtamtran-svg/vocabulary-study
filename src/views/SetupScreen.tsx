@@ -126,8 +126,8 @@ export default React.memo(function SetupScreen({ core, course, sync, shell, pref
           </div>
           <button type="button" className="choice" role="radio" aria-checked={pace === 'group'} style={{marginTop:'10px',width:'100%'}}
             onClick={function() { setPace('group'); }}>
-            <strong>Lesson by lesson</strong>
-            <span>{'One whole lesson a day, as the course groups them (about ' + avgGroup + ' ' + items + ').'}</span>
+            <strong>Part by part</strong>
+            <span>{'One whole part a day, as the course groups them (about ' + avgGroup + ' ' + items + ').'}</span>
           </button>
         </section>
 

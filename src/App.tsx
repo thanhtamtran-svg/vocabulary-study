@@ -10,7 +10,8 @@ import {
 } from './lib/constants';
 import { dateKey, parseDate, formatDate, addDays, getStudyDay, todayDate } from './lib/dates';
 import { speakGerman, speakPattern, stopSpeaking } from './lib/speech';
-import { respondPrompt } from './components/PatternCard';
+import { respondPrompt, effectiveMode } from './components/PatternCard';
+import { takeResumeIntent } from './lib/prefs';
 import { migrateA11ToPatterns, applyPatternRenames } from './lib/patterns-migration';
 import { PATTERN_RENAMES } from './patterns-a1-migration';
 import { A11_RENAMES } from './a11-renames';
@@ -397,6 +398,9 @@ function App({onHome, vocabData, variant, examData}) {
     excludeCats: cfg.excludeCats, nextBatch: nextBatch, batchesCompleted: batchesCompleted,
     setTodayCompleted: setTodayCompleted, setStudyDates: setStudyDates, studyDatesKey: studyDatesKey,
     learnKind: isPatternCourse ? 'speak' : 'learn', onSaveError: onSaveError, prefs: prefs,
+    // Record what was really practised on each card: a Respond session falls
+    // back to Speak on single sentences, and that card is logged as Speak.
+    skillFor: isPatternCourse ? function(k) { var wi = keyToIdx[k]; return wi === undefined ? undefined : effectiveMode(getWord(wi), cardMode); } : undefined,
     exportPrefix: cfg.exportPrefix,
     snapshot: function() {
       return { startDate: dateKey(startDate), started: started, todayCompleted: todayCompleted,
@@ -891,6 +895,11 @@ function App({onHome, vocabData, variant, examData}) {
 
   // ---- session actions handed to the screens ----
   function openSession(ok) { if (ok) { setViewOnly(null); setView('session'); } return ok; }
+  // "Continue" on the course picker: go straight back to the paused card.
+  // If the lesson can no longer be resumed, Today explains why instead.
+  useEffect(function() {
+    if (takeResumeIntent(syncLang) && started && core.saved) openSession(core.resume('main'));
+  }, []);
   function leaveSession() {
     stopSpeaking();
     var back = viewOnly && viewOnly.type.type === 'browse' ? 'browse'
@@ -1314,7 +1323,7 @@ function App({onHome, vocabData, variant, examData}) {
   // ===== PROGRESS VIEW =====
   if (view === "progress") {
     return <Suspense fallback={loadingFallback}><ProgressView
-      shell={shell} core={core} course={course} actions={actions} prefs={prefs}
+      shell={shell} core={core} course={course} actions={actions} prefs={prefs} setPrefs={setPrefs}
       progress={progress} exerciseProgress={exerciseProgress} totalLearned={totalLearned}
       today={today} dailyStreak={dailyStreak}
       openBrowse={function(filters) {

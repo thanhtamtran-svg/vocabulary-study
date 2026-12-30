@@ -7,7 +7,7 @@ import { normalizeRestDays, normalizePace, Pace } from './plan';
 //
 //   vocab_prefs              app-wide: rest days, optional features, name
 //   <storageKey>_extras      per course: pace, favourites, notes, reflections,
-//                            image overrides, Unis World mapping
+//                            image overrides
 //   <storageKey>_session     the unfinished flashcard session (lib/session.ts)
 //   <storageKey>_timelog     active-time samples (lib/time-log.ts)
 
@@ -65,22 +65,22 @@ export type Extras = {
   reflections: Reflection[];
   reflectionSkipped?: string;                      // week key the invitation was dismissed for
   imageOverrides: Record<string, { url?: string; none?: boolean; review?: boolean; at: number }>;
-  unis: { enabled: boolean; krId: string; krName: string; unit: string; sent?: string[] };
 };
 
 export const EXTRAS_VERSION = 1;
 
 export function defaultExtras(): Extras {
   return { v: EXTRAS_VERSION, pace: { mode: 'group' }, favorites: {}, notes: {}, reflections: [],
-    imageOverrides: {}, unis: { enabled: false, krId: '', krName: '', unit: 'unique_items' } };
+    imageOverrides: {} };
 }
 
 export function normalizeExtras(x): Extras {
   var d = defaultExtras();
   if (!x || typeof x !== 'object') return d;
   var obj = function(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
-  var u = obj(x.unis);
-  return {
+  // Fields this version does not know (written by an older or newer app)
+  // are carried along untouched: never read, never deleted in bulk.
+  return Object.assign({}, x, {
     v: EXTRAS_VERSION,
     pace: normalizePace(x.pace),
     favorites: obj(x.favorites),
@@ -88,10 +88,7 @@ export function normalizeExtras(x): Extras {
     reflections: Array.isArray(x.reflections) ? x.reflections.filter(function(r) { return r && typeof r.week === 'string'; }) : [],
     reflectionSkipped: typeof x.reflectionSkipped === 'string' ? x.reflectionSkipped : undefined,
     imageOverrides: obj(x.imageOverrides),
-    unis: { enabled: !!u.enabled, krId: String(u.krId || ''), krName: String(u.krName || ''),
-      unit: ['unique_items', 'practice_count', 'minutes'].indexOf(u.unit) !== -1 ? u.unit : 'unique_items',
-      sent: Array.isArray(u.sent) ? u.sent : undefined },
-  };
+  }) as Extras;
 }
 
 export function extrasKey(storageKey: string) { return storageKey + '_extras'; }
@@ -110,7 +107,14 @@ export function saveRawSession(storageKey: string, s, slot?: SessionSlot) {
   return writeJSON(sessionKey(storageKey, slot), s);
 }
 
-// Last course the learner actually studied in, for the one-tap "Continue".
+// One-tap "Continue" from the course picker: the picker names the course it
+// wants resumed, the course consumes it once when it opens. In memory only,
+// so a reload or a later visit never resumes by surprise.
+var resumeIntent: string | null = null;
+export function setResumeIntent(id: string | null) { resumeIntent = id; }
+export function takeResumeIntent(id: string) { if (resumeIntent !== id) return false; resumeIntent = null; return true; }
+
+// Last course the learner actually ANSWERED a card in (not merely opened).
 export const LAST_COURSE_KEY = 'vocab_last_course';
 export function rememberCourse(id: string) { try { localStorage.setItem(LAST_COURSE_KEY, id); } catch (e) {} }
 export function lastCourse(): string | null { try { return localStorage.getItem(LAST_COURSE_KEY); } catch (e) { return null; } }

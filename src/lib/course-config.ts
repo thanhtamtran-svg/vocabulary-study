@@ -112,7 +112,7 @@ export const COURSES: Record<CourseVariant, CourseConfig> = {
     title: 'Hören & Sprechen A1',
     itemLabel: 'sentence',
     groupLabel: 'situation',
-    desc: 'Practice everyday conversations',
+    desc: 'Practise everyday conversations',
   },
 };
 

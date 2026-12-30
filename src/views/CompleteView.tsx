@@ -1,8 +1,8 @@
 import React from 'react';
 import Icon from '../components/Icon';
 import { RATINGS } from '../components/ConfidenceButtons';
-import { parseDate } from '../lib/dates';
-import { plural, pluralWord, relativeDay } from '../lib/text';
+import { plural, pluralWord } from '../lib/text';
+import { dueSummary, dueSummaryText } from '../lib/review';
 import { REVIEW_SESSION_SMALL } from '../lib/use-study-core';
 
 function formatActive(ms: number) {
@@ -30,13 +30,20 @@ export default React.memo(function CompleteView({ core, course, actions, prefs, 
     : kind === 'review' ? plural(sum.total, item) + ' reviewed'
     : 'Extra practice done';
 
-  // One honest sentence about how it went.
-  var good = sum.good + sum.easy;
+  // One honest sentence about how it went. It never promises a date: the
+  // line under the numbers states the real schedule, read back from what was
+  // saved, and extra practice says plainly that it changes none of it.
+  var good = sum.good + sum.easy, hard = sum.rated - good;
   var feedback = sum.rated === 0 ? ''
-    : good === sum.rated ? 'You recalled every one of them.'
-    : good >= sum.rated * 0.7 ? 'You recalled ' + good + ' of ' + sum.rated + '. The rest will come back sooner.'
-    : sum.again + sum.hard === sum.rated ? 'These were all hard today. That is normal for new material: they come back tomorrow.'
-    : 'You recalled ' + good + ' of ' + sum.rated + '. The ' + pluralWord(sum.rated - good, 'one') + ' you found hard ' + (scheduled ? 'will come back tomorrow.' : 'are listed below.');
+    : hard === 0 ? (sum.rated === 1 ? 'You recalled it.' : 'You recalled every one of them.')
+    : sum.rated === 1 ? 'That ' + item + ' took some effort. Try it once more?'
+    : good === 0 ? 'These all took effort today. That happens, especially the first time you meet them.'
+    : 'You recalled ' + good + ' of ' + sum.rated + '. ' + (hard === 1 ? 'One took some effort.' : hard + ' took some effort.');
+
+  // When these cards really come back (lesson / review only).
+  var due = scheduled ? dueSummary(progress, s.answers.map(function(a) { return a.key; }), today) : null;
+  var dueLine = due && due.groups.length ? 'Next review: ' + dueSummaryText(due, function(n) { return plural(n, item); }) + '.' : '';
+  var retryLabel = difficultIdx.length === 1 ? 'Practise it again' : 'Practise these ' + difficultIdx.length + ' again';
 
   var next = moreDue > 0 ? { label: 'Review ' + plural(Math.min(moreDue, REVIEW_SESSION_SMALL * 2), 'more ' + item), run: function() { actions.review(); } }
     : canLearn ? { label: 'Learn ' + plural(core.newPlanned, 'new ' + item), run: actions.learn }
@@ -61,8 +68,7 @@ export default React.memo(function CompleteView({ core, course, actions, prefs, 
         <p className="small muted">
           {sum.activeMs > 3000 ? 'Active time: ' + formatActive(sum.activeMs) + '. ' : ''}
           {sum.hints ? plural(sum.hints, 'hint') + ' used. ' : ''}
-          {scheduled && ov.nextDue ? 'Next review: ' + relativeDay(parseDate(ov.nextDue), today) + ' (' + plural(ov.nextDueCount, item) + ').'
-            : !scheduled ? 'Extra practice does not change your review dates.' : ''}
+          {scheduled ? dueLine : 'Extra practice is recorded, and it does not change your review dates.'}
         </p>
 
         <div className="stack" style={{margin:'18px 0'}}>
@@ -71,8 +77,10 @@ export default React.memo(function CompleteView({ core, course, actions, prefs, 
           {next ? <button type="button" className="btn btn-secondary" onClick={actions.done}>Done for now</button> : null}
           {difficultIdx.length > 0 ? <button type="button" className="btn btn-secondary"
             onClick={function() { actions.custom(difficultIdx, { title: 'Difficult ' + pluralWord(2, item) }); }}>
-            {'Practise the ' + plural(difficultIdx.length, 'hard one') + ' again'}
+            {retryLabel}
           </button> : null}
+          {difficultIdx.length > 0 && scheduled ? <p className="tiny muted center" style={{margin:0}}>
+            Practising again is extra practice: your review dates stay as shown above.</p> : null}
           <button type="button" className="linkish" style={{alignSelf:'center'}} onClick={actions.undo}>
             <Icon name="undo" />Undo last answer</button>
         </div>
@@ -95,7 +103,7 @@ export default React.memo(function CompleteView({ core, course, actions, prefs, 
         </section>
 
         {kind === 'learn' ? <p className="tip-box">
-          A short break now helps these settle. They will come back for review tomorrow.
+          A short break now helps these settle before their first review.
         </p> : null}
       </main>
     </div>

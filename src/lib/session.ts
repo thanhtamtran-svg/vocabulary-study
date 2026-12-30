@@ -60,7 +60,7 @@ var MAX_TOMBSTONES = 12;
 
 // Rate the card at session.pos. Returns null if there is no card there
 // (already finished) so a stray second tap is a no-op.
-export function applyRating(progress, s: CardSession, conf: number, ctx: { todayKey: string; now: number; hint?: boolean }) {
+export function applyRating(progress, s: CardSession, conf: number, ctx: { todayKey: string; now: number; hint?: boolean; skill?: string }) {
   if (!s || s.done || s.pos >= s.keys.length) return null;
   var pos = s.pos, key = s.keys[pos], rid = s.id + ':' + pos;
   var before = progress[key];
@@ -74,6 +74,9 @@ export function applyRating(progress, s: CardSession, conf: number, ctx: { today
   var type = recordType(s.kind);
   var rec: any = { date: ctx.todayKey, conf: conf, type: type, rid: rid, at: ctx.now };
   if (ctx.hint) rec.hint = true;
+  // What the learner actually did on this card ('speak' | 'listen' |
+  // 'respond'). Older records have no skill: they stay unlabelled.
+  if (ctx.skill) rec.skill = ctx.skill;
   var reviews = (prev.reviews || []).filter(function(r) { return !r || r.rid !== rid; }).concat([rec]);
   var next = Object.assign({}, prev, { reviews: reviews });
   if (scheduledKind(s.kind)) {

@@ -122,3 +122,32 @@ export function attentionList(progress, exerciseProgress, resolve: (key: string)
   out.sort(function(a, b) { return b.score - a.score || a.idx - b.idx; });
   return limit ? out.slice(0, limit) : out;
 }
+
+// When each of these cards comes back, from the saved schedule (not from the
+// ratings): [{ days, count }] sorted by days. Cards with no schedule yet
+// (never rated in a lesson or review) are counted in `unscheduled`.
+export function dueSummary(progress, keys: string[], today: Date) {
+  var by: Record<number, number> = {}, unscheduled = 0;
+  var todayMs = parseDate(dateKey(today)).getTime();
+  keys.forEach(function(k) {
+    var wp = sweepUndone((progress || {})[k]);
+    var stage = wp && wp.learned && wp.lastReview ? getMemoryStage(wp) : 0;
+    if (!stage) { unscheduled++; return; }
+    var due = addDays(parseDate(wp.lastReview), getReviewInterval(stage));
+    var days = Math.max(0, Math.round((due.getTime() - todayMs) / 86400000));
+    by[days] = (by[days] || 0) + 1;
+  });
+  var groups = Object.keys(by).map(function(d) { return { days: parseInt(d, 10), count: by[d] }; })
+    .sort(function(a, b) { return a.days - b.days; });
+  return { groups: groups, unscheduled: unscheduled };
+}
+// "2 words tomorrow · 3 in 3 days · 1 later". At most three parts.
+export function dueSummaryText(sum: { groups: { days: number; count: number }[] }, noun: (n: number) => string) {
+  var parts = [], later = 0;
+  sum.groups.forEach(function(g, i) {
+    if (i >= 2 && sum.groups.length > 3) { later += g.count; return; }
+    parts.push(noun(g.count) + ' ' + (g.days <= 0 ? 'today' : g.days === 1 ? 'tomorrow' : 'in ' + g.days + ' days'));
+  });
+  if (later) parts.push(noun(later) + ' later');
+  return parts.join(' \u00B7 ');
+}

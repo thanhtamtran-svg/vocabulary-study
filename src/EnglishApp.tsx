@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
+import { takeResumeIntent } from './lib/prefs';
 import { ENGLISH_VOCAB_DATA, ENGLISH_CATS, ENGLISH_TYPES } from './english-vocab-data';
 import { SUPABASE_URL, SUPABASE_KEY } from './lib/supabase';
 import {
@@ -681,6 +682,9 @@ function EnglishApp({onHome}) {
     setViewOnly(null);
     setView(back);
   }
+  useEffect(function() {
+    if (takeResumeIntent('english') && core.saved) { if (core.resume('main')) { setViewOnly(null); setView('session'); } }
+  }, []);
   const actions = {
     learn: function() { return openSession(core.startLearn()); },
     review: function(max) { return openSession(core.startReview(max)); },
@@ -1033,7 +1037,7 @@ function EnglishApp({onHome}) {
   // ===== PROGRESS VIEW =====
   if (view === "progress") {
     return <Suspense fallback={loadingFallback}><ProgressView
-      shell={shell} core={core} course={course} actions={actions} prefs={prefs}
+      shell={shell} core={core} course={course} actions={actions} prefs={prefs} setPrefs={setPrefs}
       progress={progress} exerciseProgress={exerciseProgress} totalLearned={totalLearned}
       today={today} dailyStreak={dailyStreak}
       openBrowse={function(filters) {
