@@ -25,11 +25,10 @@ Bạn (PM) quyết priority, mình (Claude) đề xuất estimate + trade-off.
 
 ## ⭐ High
 
-### B-044: Nghiệm thu và phát hành hệ thống chuỗi ngày học (nhánh `streak-system`)
+### B-044: Kiểm tra hệ thống chuỗi ngày học trên máy thật
 
-**Vì sao:** toàn bộ ST-01 … ST-18 (xem CHANGELOG 2026-12-30) nằm trên nhánh
-riêng, chưa lên web thật. PM bấm thử theo kịch bản nghiệm thu rồi mới phát
-hành. Chưa kiểm tra được trên máy thật: thông báo khi app đóng, hai máy cùng
+**Vì sao:** ST-01 … ST-18 đã phát hành 2026-12-30 (xem CHANGELOG). Chưa
+kiểm tra được trên máy thật: thông báo khi app đóng, hai máy cùng
 lúc, German Vocabulary và IELTS Speaking (có mật khẩu).
 
 ### B-045: Nhắc học biết tình trạng thật (cần sửa phần máy chủ)

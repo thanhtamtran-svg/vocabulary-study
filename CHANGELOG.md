@@ -11,9 +11,9 @@ Các thay đổi nhỏ kiểu typo, comment, format không cần ghi.
 
 ---
 
-## 2026-12-30 — Hệ thống chuỗi ngày học và động lực mỗi ngày (ST-01 … ST-18) — CHƯA phát hành, nhánh `streak-system`
+## 2026-12-30 — Hệ thống chuỗi ngày học và động lực mỗi ngày (ST-01 … ST-18) (phát hành 2026-12-30, từ nhánh `streak-system`)
 
-Chờ PM nghiệm thu. Điểm quay lại an toàn: `11636fb` (bản đang chạy trên web).
+PM duyệt phát hành 2026-12-30. Điểm quay lại an toàn nếu cần: `11636fb` (bản trước đó).
 
 - **Luật giữ chuỗi ngày mới:** một ngày được tính khi trả lời và tự đánh giá
   5 từ, hoặc 3 câu, hoặc trộn (từ = 3 điểm, câu = 5 điểm, đủ 15 điểm). Ngày
