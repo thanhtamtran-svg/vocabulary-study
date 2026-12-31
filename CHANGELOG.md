@@ -11,6 +11,41 @@ Các thay đổi nhỏ kiểu typo, comment, format không cần ghi.
 
 ---
 
+## 2026-12-31 — Vòng hoàn thiện cuối trước 14 ngày dùng thật (chưa phát hành, nhánh `final-polish`)
+
+Theo bản đánh giá UI/UX vòng cuối (12 nhận xét). Sửa 3 lỗi ưu tiên cao và
+1 điểm ở trang Today; các nhận xét còn lại giữ nguyên hoặc hoãn có lý do.
+
+- **Undo không còn để lại ngày học "ảo" (nhận xét 01).** Trước đây, vào đúng
+  ngày máy nhận bản cập nhật chuỗi ngày, chỉ cần một câu trả lời là ngày đó
+  được tính và Undo không rút lại được (lịch ghi "Study day" với 10/15 điểm).
+  Nay ngày cập nhật chỉ được giữ theo luật cũ nếu người học **đã học trước
+  khi** bản mới chạy lần đầu; còn lại theo luật điểm như mọi ngày. Máy đã
+  nhận bản cập nhật từ trước giữ nguyên cách hiển thị cũ cho đúng một ngày
+  đó. Lịch ghi rõ lý do khi một ngày được tính mà chưa đủ 15 điểm (làm hết
+  kế hoạch / luật cũ / giữ lại khi đặt lại khoá).
+- **Chọn Respond thì nút chính mở đúng Respond (nhận xét 02).** Bộ chọn
+  Speak / Listen / Respond nằm trước nút chính. Bài kế tiếp không có câu hỏi
+  nào để đáp → nút chính là "Practise N replies" (N là số thật), ghi rõ là
+  luyện thêm, không làm xong hay đổi chỗ bài chính; bên dưới có "Switch to
+  Speak and start the lesson". Bài đang dở thì ghi rõ bao nhiêu câu sẽ luyện
+  kiểu Speak.
+- **Câu gợi ý tiếng Anh không còn lẫn tiếng Đức (nhận xét 03).** Sửa 35 câu
+  ở nguồn dữ liệu ("I come from Deutschland." → "I come from Germany."),
+  thêm dấu chấm bị thiếu. Tên riêng, thành phố Đức, câu tiếng Đức, khoá lưu
+  tiến độ và âm thanh giữ nguyên. Có kiểm thử chặn lỗi này quay lại.
+- **Đang có bài dở mà có thẻ đến hạn ôn (nhận xét 04–05):** thêm một lối
+  "Review N due words first" ngay dưới nút Resume; ôn xong bài dở vẫn ở
+  nguyên chỗ cũ. Ô chuỗi ngày vẫn ở trên cùng theo quyết định trước đó của PM.
+- Nút kết phiên ghi "Done for today" khi kế hoạch ngày đã xong.
+- Việc đánh dấu "làm hết kế hoạch ngày" chuyển về một chỗ dùng chung, để
+  Today, màn kết phiên và lịch luôn khớp nhau ngay sau Undo.
+
+Kiểm tra: 462 kiểm thử tự động qua, dựng bản phát hành thành công, bấm thử
+trên bản thử riêng (khoá Hören & Sprechen A1 và Schritte A1, rộng 320 và 1024).
+
+---
+
 ## 2026-12-30 — Hệ thống chuỗi ngày học và động lực mỗi ngày (ST-01 … ST-18) (phát hành 2026-12-30, từ nhánh `streak-system`)
 
 PM duyệt phát hành 2026-12-30. Điểm quay lại an toàn nếu cần: `11636fb` (bản trước đó).

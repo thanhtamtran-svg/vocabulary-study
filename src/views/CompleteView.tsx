@@ -126,7 +126,7 @@ export default React.memo(function CompleteView({ core, course, actions, prefs, 
 
         <div className="stack" style={{margin:'18px 0'}}>
           {next ? <button type="button" className="btn btn-primary btn-lg" onClick={next.run}>{quick ? 'Continue learning: ' + next.label.charAt(0).toLowerCase() + next.label.slice(1) : next.label}</button>
-            : <button type="button" className="btn btn-primary btn-lg" onClick={actions.done}>Done for now</button>}
+            : <button type="button" className="btn btn-primary btn-lg" onClick={actions.done}>{core.planFinished ? 'Done for today' : 'Done for now'}</button>}
           {next ? <button type="button" className="btn btn-secondary" onClick={actions.done}>Done for now</button> : null}
           {difficultIdx.length > 0 ? <button type="button" className="btn btn-secondary"
             onClick={function() { actions.custom(difficultIdx, { title: 'Difficult ' + pluralWord(2, item) }); }}>

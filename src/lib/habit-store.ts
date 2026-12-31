@@ -47,7 +47,10 @@ function restFromPrefs(): number[] {
 export function ensureLedger(todayKey?: string): Ledger {
   var l = loadLedger();
   if (l) return l;
-  l = newLedger(todayKey || dateKey(todayDate()), restFromPrefs());
+  var day = todayKey || dateKey(todayDate());
+  // Was today already a study day under the old rule, before this version ran?
+  var earned = HABIT_COURSES.some(function(c) { var d = parse(read(c.datesKey)); return Array.isArray(d) && d.indexOf(day) !== -1; });
+  l = newLedger(day, restFromPrefs(), earned);
   saveLedger(l, true);
   return l;
 }

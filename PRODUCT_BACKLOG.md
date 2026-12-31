@@ -25,6 +25,13 @@ Bạn (PM) quyết priority, mình (Claude) đề xuất estimate + trade-off.
 
 ## ⭐ High
 
+### B-047: Xem lại sau 14 ngày dùng thật (các đề xuất đã hoãn ở vòng cuối)
+
+Hoãn có chủ ý ngày 2026-12-31, chỉ làm nếu 14 ngày dùng thật cho thấy cần:
+Quick practice riêng cho Respond (3 câu hỏi); thu ô chuỗi ngày thành một
+dòng; gộp các thông báo cuối phiên; kiểm tra trình đọc màn hình, phóng to
+200% và chế độ giảm chuyển động trên máy thật.
+
 ### B-044: Kiểm tra hệ thống chuỗi ngày học trên máy thật
 
 **Vì sao:** ST-01 … ST-18 đã phát hành 2026-12-30 (xem CHANGELOG). Chưa

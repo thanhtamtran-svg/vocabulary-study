@@ -6,7 +6,7 @@ import { createSession, applyRating, undoRating, restartSession, validateSession
 import { planStatus, nextLearnChunk, pacePerDay, projectFinish, PACES, Pace, isRestDay } from './plan';
 import { reviewOverview, isDueOn } from './review';
 import { pickQuick } from './quick';
-import { noteRestDays, ledgerForBackup, restoreLedger, keepDaysBeforeReset } from './habit-store';
+import { noteRestDays, setPlanDone, ledgerForBackup, restoreLedger, keepDaysBeforeReset } from './habit-store';
 import { loadTimeLog, appendTimeSample, estimateMinutes, loadAdvice, IDLE_CAP_MS } from './time-log';
 import { mergeProgress, progressHasNews } from './sync';
 
@@ -397,6 +397,12 @@ export function useStudyCore(o: StudyCoreOptions) {
   var newTarget = perDay === null ? learnChunk.length : Math.max(0, perDay - todayActivity.newToday);
   var newPlanned = plan.restToday || plan.state === 'future' ? 0 : Math.min(learnChunk.length, perDay === null
     ? (plan.todayDone ? 0 : learnChunk.length) : newTarget);
+  // A short day whose whole plan is finished keeps the streak (ST-01). Decided
+  // here, in one place, so Today, the end-of-session screen and the calendar
+  // agree at once, also right after an Undo reopens the plan.
+  var planFinished = plan.state !== 'future' && !savedMain && overview.dueCount === 0 && newPlanned === 0 &&
+    (overview.reviewedToday + todayActivity.newToday) > 0;
+  useEffect(function() { setPlanDone(o.courseId, planFinished); }, [o.courseId, planFinished]);
   var reviewPlanned = Math.min(overview.dueCount, REVIEW_SESSION_MAX);
   var estimate = useMemo(function() {
     return estimateMinutes(timeLog, { learn: newPlanned, review: reviewPlanned }, learnKind);
@@ -433,7 +439,7 @@ export function useStudyCore(o: StudyCoreOptions) {
   // Quick Practice: a short round over items already met. Cards still
   // waiting in the paused lesson are left to that lesson, so nothing is
   // asked twice as a required review.
-  var quickPool = useCallback(function(size: number) {
+  var quickPool = useCallback(function(size: number, dueOnly?: boolean) {
     var keys = [], seen = {};
     o.batches.forEach(function(b) { b.forEach(function(wi) {
       var k = String(o.keyFor(wi));
@@ -442,13 +448,13 @@ export function useStudyCore(o: StudyCoreOptions) {
     }); });
     var exclude = {}, paused = savedRef.current.main;
     if (paused) paused.keys.slice(paused.pos).forEach(function(k) { exclude[k] = 1; });
-    return pickQuick({ progress: progressRef.current, keys: keys, today: o.today, exclude: exclude, size: size });
+    return pickQuick({ progress: progressRef.current, keys: keys, today: o.today, exclude: exclude, size: size, dueOnly: dueOnly });
   }, [o.batches, o.keyFor, resolveDue, o.today]);
-  var startQuick = useCallback(function(size: number) {
-    var pick = quickPool(size);
+  var startQuick = useCallback(function(size: number, dueOnly?: boolean) {
+    var pick = quickPool(size, dueOnly);
     if (!pick.keys.length) return false;
     var idxs = pick.keys.map(function(k) { return o.idxForKey(k); });
-    return start('quick', idxs, { title: 'Quick practice', types: pick.types });
+    return start('quick', idxs, { title: dueOnly ? 'Due review' : 'Quick practice', types: pick.types });
   }, [quickPool, start]);
 
   var summary = useMemo(function() { return active ? summarizeSession(active) : null; }, [active]);
@@ -543,7 +549,7 @@ export function useStudyCore(o: StudyCoreOptions) {
     rate: rate, undo: undo, canUndo: !!(active && active.pos > 0), summary: summary,
     startReview: startReview, startLearn: startLearn, startQuick: startQuick, quickPool: quickPool,
     overview: overview, todayActivity: todayActivity, counts: counts, plan: plan, pace: pace, perDay: perDay,
-    learnChunk: learnChunk, finishDate: finishDate, itemsPerDay: itemsPerDay, newPlanned: newPlanned,
+    learnChunk: learnChunk, finishDate: finishDate, itemsPerDay: itemsPerDay, newPlanned: newPlanned, planFinished: planFinished,
     estimate: estimate, advice: advice, timeLog: timeLog, setPace: setPace, setTodayOverride: setTodayOverride,
     restToday: isRestDay(o.today, prefs.restDays), todayKey: todayKey, PACES: PACES,
     exportBackup: exportBackup, readImportFile: readImportFile, pendingImport: pendingImport, confirmImport: confirmImport,

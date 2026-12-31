@@ -81,3 +81,13 @@ describe('A10 Quick Practice: what an answer does', function() {
     expect(back.pos).toBe(1);
   });
 });
+
+describe('review what is due first, while a lesson is paused', function() {
+  it('dueOnly takes real reviews only and never fills up with extra practice', function() {
+    var progress = { d1: item('2027-03-01', [3]), d2: item('2027-03-02', [3]), fresh: item('2027-03-09', [4]) };
+    var q = pickQuick({ progress: progress, keys: ['fresh', 'd1', 'd2'], today: TODAY, size: 5, dueOnly: true });
+    expect(q.keys.slice().sort()).toEqual(['d1', 'd2']);
+    expect(q.types).toEqual(['review', 'review']);
+    expect(pickQuick({ progress: { fresh: progress.fresh }, keys: ['fresh'], today: TODAY, size: 5, dueOnly: true }).keys).toEqual([]);
+  });
+});

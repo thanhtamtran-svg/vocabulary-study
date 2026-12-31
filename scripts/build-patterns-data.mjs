@@ -13,6 +13,7 @@
 //
 // Output rows: [german, english, catIdx, typeIdx, meta]. `german` is the
 // permanent progress key — never reword a shipped row (see file header).
+import { CUE_OVERRIDES } from './patterns-cue-overrides.mjs';
 import fs from 'fs';
 import path from 'path';
 
@@ -292,6 +293,8 @@ function cardFromPattern(rawDe, rawEn, tracks, cat, extra = {}) {
   }
   const endP = german.match(/[.?!]$/);
   if (endP && !/[.?!)]$/.test(cue)) cue += endP[0];
+  // The English side stays English: see patterns-cue-overrides.mjs.
+  if (CUE_OVERRIDES[german]) cue = CUE_OVERRIDES[german];
   const alts = turns.length === 1 ? turnAlts[0].slice(1).map(canonical) : [];
   const meta = { pattern, tracks, cue };
   if (slots.length) meta.slots = slots;

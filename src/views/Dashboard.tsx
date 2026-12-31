@@ -11,7 +11,7 @@ import { effectiveMode } from '../components/PatternCard';
 import { addDays, dateKey } from '../lib/dates';
 import StreakCard from '../components/StreakCard';
 import StreakDetails from './StreakDetails';
-import { useHabit, setPlanDone } from '../lib/habit-store';
+import { useHabit } from '../lib/habit-store';
 import { missingItems } from '../lib/habit';
 import { QUICK_SIZE } from '../lib/quick';
 import { writeReminderSnapshot } from '../lib/reminder-snapshot';
@@ -53,6 +53,12 @@ export default React.memo(function Dashboard({
     }
     return met.concat(rest);   // the ones already met come first
   }, [course.isPattern, course.words, progress]);
+  var replyCount = Math.min(10, replyPool.length);
+  function startReplies() { actions.custom(replyPool.slice(0, replyCount), { title: 'Reply practice' }); }
+  // True when Respond is chosen, a new lesson would be next, and that lesson
+  // has nothing to reply to while the course does.
+  var replyFirst = course.isPattern && cardMode === 'respond' && !saved && due === 0 && !future && !finished &&
+    chunk.length > 0 && core.newPlanned > 0 && replyInChunk === 0 && replyCount > 0;
   var perCard = est.minutes > 0 && (core.newPlanned + ov.dueCount) > 0 ? est.minutes / (core.newPlanned + Math.min(ov.dueCount, REVIEW_SESSION_SMALL * 2)) : 0;
   // Tips only (the list also holds quotes; those stay out of the plan screen).
   var tip = useMemo(function() {
@@ -115,6 +121,35 @@ export default React.memo(function Dashboard({
       links: chunk.length ? [{ label: 'Learn ' + plural(chunk.length, 'more ' + item), run: actions.learn }] : [] };
   }
 
+  // Paused lesson and reviews are waiting too: offer them without touching
+  // the paused lesson (they run in the quick slot, as real reviews).
+  if (saved && saved.kind !== 'review' && due > 0) {
+    var dueNow = Math.min(due, REVIEW_SESSION_SMALL * 2);
+    hero.lead += ' ' + plural(due, 'review') + (due === 1 ? ' is' : ' are') + ' also due.';
+    hero.links = [{ label: 'Review ' + plural(dueNow, 'due ' + item) + ' first', run: function() { actions.quick(dueNow, true); } }].concat(hero.links);
+  }
+  // Respond is chosen: the main button must do what the choice says (review
+  // 2026-12-31, finding 02). A lesson with no question to reply to cannot be
+  // practised as Respond, so the main action becomes real exchanges from the
+  // course, clearly as extra practice, with the lesson one press away.
+  if (course.isPattern && cardMode === 'respond') {
+    if (saved) {
+      var replyLeft = saved.keys.slice(saved.pos).filter(function(k) {
+        var wi = course.idxForKey(k); return wi !== undefined && effectiveMode(course.getWord(wi), 'respond') === 'respond'; }).length;
+      var leftAll = saved.keys.length - saved.pos;
+      hero.lead += replyLeft === 0 ? ' None of them has a question to reply to, so they are practised as Speak.'
+        : replyLeft < leftAll ? ' ' + replyLeft + ' of them ' + (replyLeft === 1 ? 'has' : 'have') + ' a question to reply to; the others are practised as Speak.' : '';
+    } else if (replyFirst) {
+      var lessonRun = function() { setCardMode('speak'); actions.learn(); };
+      hero = { eyebrow: 'Respond \u00B7 extra practice',
+        title: 'Answer ' + plural(replyCount, 'question'),
+        lead: 'Your next lesson (' + batchLabel(nextBatch) + ') has ' + plural(chunk.length, 'model sentence') +
+          ' and no question to reply to. These exchanges come from the whole course. They count as practice and for your streak; they do not move your lesson.',
+        primary: { label: 'Practise ' + plural(replyCount, 'reply', 'replies'), run: startReplies },
+        links: [{ label: 'Switch to Speak and start the lesson', run: lessonRun }] };
+    }
+  }
+
   // ---- plan rows ---------------------------------------------------------
   var reviewRow = ov.state === 'none' ? { done: false, text: 'Reviews', sub: 'Reviews appear the day after you learn your first ' + items + '.' }
     : ov.state === 'due' ? { done: false, text: plural(due, 'review') + ' due', sub: ov.reviewedToday ? plural(ov.reviewedToday, item) + ' already reviewed today' : '' }
@@ -148,10 +183,6 @@ export default React.memo(function Dashboard({
   // Daily goal = this course's plan for today, counted in its own items.
   var goalDone = ov.reviewedToday + act.newToday;
   var goalTotal = future ? 0 : goalDone + due + core.newPlanned;
-  var planFinished = !future && !saved && due === 0 && core.newPlanned === 0 && goalDone > 0;
-  // A short day whose whole plan is finished keeps the streak (ST-01). The
-  // mark follows the facts: an Undo that reopens the plan removes it again.
-  useEffect(function() { setPlanDone(course.id, planFinished); }, [course.id, planFinished]);
 
   // A note for the daily reminder, kept on this device (lib/reminder-snapshot).
   useEffect(function() {
@@ -185,6 +216,27 @@ export default React.memo(function Dashboard({
           paused={saved ? { left: saved.keys.length - saved.pos } : null}
           onDetails={function() { setDetails(true); }} />
 
+        {course.isPattern && setCardMode ? <section className="mode-strip" aria-label="Practice mode">
+          <div className="row between wrap">
+            <span className="small" style={{fontWeight:600}}>Practise by</span>
+            <div className="seg-toggle" role="group" aria-label="Practice mode">
+              {CARD_MODES.map(function(m) {
+                return <button type="button" key={m.id} className={cardMode === m.id ? 'active' : ''} aria-pressed={cardMode === m.id}
+                  onClick={function() { setCardMode(m.id); setShowMeanings(false); }}>{m.label}</button>;
+              })}
+            </div>
+          </div>
+          <p className="small muted" style={{marginTop:'6px'}}>
+            {CARD_MODES.filter(function(m) { return m.id === cardMode; }).map(function(m) { return m.desc; })[0]}
+            {cardMode === 'respond' && chunk.length && !finished ? ' ' + (replyInChunk
+              ? replyInChunk + ' of the ' + chunk.length + ' in the next lesson ' + (replyInChunk === 1 ? 'has' : 'have') + ' a question to reply to; the others are practised as Speak.'
+              : 'None of the ' + chunk.length + ' in the next lesson has a question to reply to, so they are practised as Speak.') : ''}
+          </p>
+          {cardMode === 'respond' && replyPool.length && !replyFirst ? <button type="button" className="linkish"
+            onClick={startReplies}>
+            {'Practise ' + plural(replyCount, 'real exchange') + ' (' + replyPool.length + ' in this course)'}</button> : null}
+        </section> : null}
+
         <section className={'today-hero' + (hero.primary ? '' : ' tone-done')} aria-label="Recommended next step">
           <p className="eyebrow">{hero.eyebrow}</p>
           <h2>{hero.title}</h2>
@@ -204,26 +256,6 @@ export default React.memo(function Dashboard({
           </div>
         </div> : null}
 
-        {course.isPattern && setCardMode ? <section className="mode-strip" aria-label="Practice mode">
-          <div className="row between wrap">
-            <span className="small" style={{fontWeight:600}}>Practise by</span>
-            <div className="seg-toggle" role="group" aria-label="Practice mode">
-              {CARD_MODES.map(function(m) {
-                return <button type="button" key={m.id} className={cardMode === m.id ? 'active' : ''} aria-pressed={cardMode === m.id}
-                  onClick={function() { setCardMode(m.id); setShowMeanings(false); }}>{m.label}</button>;
-              })}
-            </div>
-          </div>
-          <p className="small muted" style={{marginTop:'6px'}}>
-            {CARD_MODES.filter(function(m) { return m.id === cardMode; }).map(function(m) { return m.desc; })[0]}
-            {cardMode === 'respond' && chunk.length && !finished ? ' ' + (replyInChunk
-              ? replyInChunk + ' of the ' + chunk.length + ' in the next lesson ' + (replyInChunk === 1 ? 'has' : 'have') + ' a question to reply to; the others are practised as Speak.'
-              : 'None of the ' + chunk.length + ' in the next lesson has a question to reply to, so they are practised as Speak.') : ''}
-          </p>
-          {cardMode === 'respond' && replyPool.length ? <button type="button" className="linkish"
-            onClick={function() { actions.custom(replyPool.slice(0, 10), { title: 'Reply practice' }); }}>
-            {'Practise 10 real exchanges (' + replyPool.length + ' in this course)'}</button> : null}
-        </section> : null}
 
         {core.advice && !saved && !future ? <div className="notice info">
           <Icon name="clock" />

@@ -913,7 +913,7 @@ function App({onHome, vocabData, variant, examData}) {
     review: function(max) { return openSession(core.startReview(max)); },
     resume: function(slot) { return openSession(core.resume(slot)); },
     // Quick Practice: a short round over items already met (lib/quick.ts).
-    quick: function(size) { return openSession(core.startQuick(size)); },
+    quick: function(size, dueOnly) { return openSession(core.startQuick(size, dueOnly)); },
     startOver: function(slot) { return openSession(core.startOver(slot)); },
     // Extra practice over chosen cards. Never touches the main schedule.
     custom: function(idxs, opts) { return openSession(core.start('custom', idxs, opts)); },

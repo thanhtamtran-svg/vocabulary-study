@@ -97,3 +97,25 @@ describe('Goethe A1 Sprechen exam cards (PATTERN_EXAM)', () => {
     });
   });
 });
+
+// The English side of a card stays English (review 2026-12-31, finding 03):
+// a slot may repeat the German value only when it is a name or a number.
+describe('cues do not mix German into the English side', () => {
+  const NAMES = new Set(['Tim', 'Berlin', 'Luca Rossi', 'Stuttgart', 'Köln', 'Regensburg', 'Müllerstraße', 'U3']);
+  it('a cue slot repeats the German value only for names and numbers', () => {
+    const mixed: string[] = [];
+    words.forEach(w => {
+      const slots = (w[4].slots || []).map(s => s.value);
+      (String(w[4].cue).match(/\[[^\]]+\]/g) || []).forEach(b => {
+        const v = b.slice(1, -1);
+        if (slots.indexOf(v) !== -1 && !NAMES.has(v) && !/^[\d.:,]+$/.test(v)) mixed.push(w[0] + ' -> ' + b);
+      });
+    });
+    expect(mixed).toEqual([]);
+  });
+  it('the shipped data and the generator overrides agree', async () => {
+    const { CUE_OVERRIDES } = await import('../scripts/patterns-cue-overrides.mjs');
+    const byGerman = new Map(words.map(w => [w[0], w[4].cue]));
+    Object.keys(CUE_OVERRIDES).forEach(de => expect(byGerman.get(de), de).toBe(CUE_OVERRIDES[de]));
+  });
+});

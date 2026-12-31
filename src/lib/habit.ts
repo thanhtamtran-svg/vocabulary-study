@@ -58,6 +58,12 @@ export type Vacation = { id: string; from: string; to: string; created: string }
 export type Ledger = {
   v: number;
   cutover: string;                                  // first day judged by the points rule
+  // Had the old rule ALREADY recorded the cutover day when this version first
+  // ran? Only then is that day kept as earned. Without this, any single answer
+  // on the update day kept the day, and an Undo could not take it back
+  // (review 2026-12-31, finding 01). Absent in ledgers made before this field:
+  // those keep the earlier, more generous reading for their one cutover day.
+  cutoverEarned?: boolean;
   legacyRest: number[];                             // rest days in force before the cutover
   rest: { from: string; days: number[] }[];         // rest-day rule, by effective date
   vacations: Vacation[];
@@ -70,8 +76,8 @@ export type Ledger = {
   seen: { secured?: string; badges?: Record<string, string>; awards?: number; ack?: string; hourTip?: string };
 };
 
-export function newLedger(todayKey: string, restDays: number[]): Ledger {
-  return { v: HABIT_VERSION, cutover: todayKey, legacyRest: (restDays || [0]).slice(),
+export function newLedger(todayKey: string, restDays: number[], cutoverEarned?: boolean): Ledger {
+  return { v: HABIT_VERSION, cutover: todayKey, cutoverEarned: !!cutoverEarned, legacyRest: (restDays || [0]).slice(),
     rest: [{ from: todayKey, days: (restDays || [0]).slice() }], vacations: [], planDone: {}, exDays: {}, kept: {}, keptLegacy: { de: [], en: [] }, seen: {} };
 }
 
@@ -81,7 +87,7 @@ export function normalizeLedger(x): Ledger | null {
   var obj = function(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
   var isDate = function(s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s); };
   return {
-    v: HABIT_VERSION, cutover: x.cutover, legacyRest: days(x.legacyRest),
+    v: HABIT_VERSION, cutover: x.cutover, cutoverEarned: typeof x.cutoverEarned === 'boolean' ? x.cutoverEarned : undefined, legacyRest: days(x.legacyRest),
     rest: (Array.isArray(x.rest) ? x.rest : []).filter(function(r) { return r && isDate(r.from); })
       .map(function(r) { return { from: r.from, days: days(r.days) }; })
       .sort(function(a, b) { return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; }),
@@ -99,7 +105,7 @@ export function mergeLedger(a: Ledger, b: Ledger | null): Ledger {
   if (!b) return a;
   var out = normalizeLedger(JSON.parse(JSON.stringify(a)));
   var first = b.cutover < a.cutover ? b : a;
-  out.cutover = first.cutover; out.legacyRest = first.legacyRest.slice();
+  out.cutover = first.cutover; out.cutoverEarned = first.cutoverEarned; out.legacyRest = first.legacyRest.slice();
   var restSeen = {};
   out.rest = a.rest.concat(b.rest).filter(function(r) {
     var k = r.from + ':' + r.days.join(','); if (restSeen[k]) return false; restSeen[k] = 1; return true;
@@ -231,7 +237,7 @@ export function legacyRuns(dates: string[], rest: number[], cutover: string) {
 
 // ---- the replay -----------------------------------------------------------
 export type DayStatus = 'done' | 'protected' | 'rest' | 'vacation' | 'missed' | 'none' | 'today' | 'future' | 'legacy';
-export type DayInfo = { date: string; status: DayStatus; pts: number; partial: boolean; plan: boolean };
+export type DayInfo = { date: string; status: DayStatus; pts: number; partial: boolean; plan: boolean; why?: 'points' | 'plan' | 'kept' | 'earlier' | null };
 export type HabitLog = { date: string; kind: 'freeze-used' | 'freeze-earned' | 'freeze-full' | 'ended' | 'badge'; value?: number };
 export type Badge = { days: number; name: string; on: string | null; carried: boolean };
 
@@ -245,7 +251,7 @@ export function computeHabit(o: { ledger: Ledger; history: History; legacy: { de
   old.days.forEach(function(d) { legacySet[d] = 1; });
   // Only someone who already had a history under the old rule needs the
   // update day judged by it. A new learner starts on the points rule.
-  var cutoverLegacy = old.days.length > 0 && legacyAll.indexOf(l.cutover) !== -1;
+  var cutoverLegacy = old.days.length > 0 && legacyAll.indexOf(l.cutover) !== -1 && l.cutoverEarned !== false;
   var aliveRun = old.alive ? old.runs[old.runs.length - 1] : null;
 
   var streak = aliveRun ? aliveRun.length : 0;
@@ -275,7 +281,9 @@ export function computeHabit(o: { ledger: Ledger; history: History; legacy: { de
     // The day the update arrives is still judged by the old rule (any
     // answer keeps the day), so nobody loses a day they had already earned.
     var qualified = pts >= THRESHOLD || planDone || (k === l.cutover && cutoverLegacy) || !!l.kept[k];
-    var info: DayInfo = { date: k, status: 'none', pts: pts, partial: pts > 0 && !qualified, plan: planDone };
+    // Why the day counts, so every screen can say it in the same words.
+    var why = !qualified ? null : pts >= THRESHOLD ? 'points' : planDone ? 'plan' : l.kept[k] ? 'kept' : 'earlier';
+    var info: DayInfo = { date: k, status: 'none', pts: pts, partial: pts > 0 && !qualified, plan: planDone, why: why as DayInfo['why'] };
     if (qualified) {
       streak++; real++;
       if (streak === 1) streakStart = k;

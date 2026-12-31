@@ -261,10 +261,38 @@ describe('A13 data from before the points rule', function() {
     var h = habit({ ledger: l, legacy: { de: dates, en: [] }, a11: words('n', D(1), 5), today: D(1) }).h;
     expect(h.streak).toBe(7); expect(h.badges.map(function(b) { return b.days; })).toEqual([1, 3, 7]);
   });
-  it('any answer on the day of the update still keeps that day (old rule)', function() {
-    var l = newLedger(D(1), rest);
+  it('a day already earned under the old rule before the update is kept', function() {
+    var l = newLedger(D(1), rest, true);     // the old rule had recorded today when the new version first ran
+    var r = habit({ ledger: l, legacy: { de: dates.concat([D(1)]), en: [] }, a11: words('n', D(1), 1), today: D(1) });
+    expect(r.h.secured).toBe(true); expect(r.h.streak).toBe(7);
+    expect(r.h.days[D(1)].why).toBe('earlier');      // and every screen can say why
+  });
+  // Review 2026-12-31, finding 01: 3 sentences -> Undo -> 2 sentences. The old
+  // code path still writes today into the legacy dates after the update, and
+  // an Undo does not remove it. That must not keep the day.
+  it('answers given AFTER the update follow the points rule, so an Undo takes the day back', function() {
+    var l = newLedger(D(1), rest);           // today was not yet a study day when the new version first ran
+    var legacy = { de: dates.concat([D(1)]), en: [] };
+    var s3 = { s1: { learned: true, reviews: [rev(D(1), 1, 'learn', 'speak')] }, s2: { learned: true, reviews: [rev(D(1), 3, 'learn', 'speak')] },
+      s3: { learned: true, reviews: [rev(D(1), 2, 'learn', 'speak')] } };
+    var three = habit({ ledger: l, legacy: legacy, pat: s3, today: D(1) }).h;
+    expect(three.pts).toBe(15); expect(three.secured).toBe(true); expect(three.streak).toBe(7);
+    var s2 = { s1: s3.s1, s2: s3.s2 };
+    var two = habit({ ledger: l, legacy: legacy, pat: s2, today: D(1) }).h;
+    expect(two.pts).toBe(10); expect(two.secured).toBe(false);
+    expect(two.streak).toBe(6);              // yesterday's streak is still alive today
+    expect(two.days[D(1)].status).toBe('today');
+    var again = habit({ ledger: l, legacy: legacy, pat: s3, today: D(1) }).h;
+    expect(again.streak).toBe(7); expect(again.totalDays).toBe(three.totalDays);   // back to 3: one day, not two
+    // The next day, with only 2 sentences left on record, that day was not a study day.
+    var next = habit({ ledger: l, legacy: legacy, pat: s2, today: D(2) }).h;
+    expect(next.days[D(1)].status).not.toBe('done');
+  });
+  it('a ledger written before this field keeps its one cutover day as it was shown', function() {
+    var l = normalizeLedger(JSON.parse(JSON.stringify({ v: 1, cutover: D(1), legacyRest: rest, rest: [{ from: D(1), days: rest }] })));
+    expect(l.cutoverEarned).toBe(undefined);
     var h = habit({ ledger: l, legacy: { de: dates.concat([D(1)]), en: [] }, a11: words('n', D(1), 1), today: D(1) }).h;
-    expect(h.secured).toBe(true); expect(h.streak).toBe(7);
+    expect(h.secured).toBe(true);
   });
   it('an old streak that had already ended under the old rule is history, not a loss', function() {
     var l = newLedger(D(1), rest);

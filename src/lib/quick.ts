@@ -16,7 +16,7 @@ import { computeReviewsDue } from './review';
 
 export var QUICK_SIZE = { word: 5, sentence: 3 };
 
-export function pickQuick(o: { progress: any; keys: string[]; today: Date; exclude?: Record<string, any>; size: number }) {
+export function pickQuick(o: { progress: any; keys: string[]; today: Date; exclude?: Record<string, any>; size: number; dueOnly?: boolean }) {
   var todayKey = dateKey(o.today), p = o.progress || {}, skip = o.exclude || {};
   var index = {};
   o.keys.forEach(function(k, i) { index[k] = i; });
@@ -42,6 +42,8 @@ export function pickQuick(o: { progress: any; keys: string[]; today: Date; exclu
     cands.push({ key: k, due: isDue, tier: tier, doneToday: reviews.some(function(r) { return r.date === todayKey; }),
       rank: isDue ? dueRank[k] : 0, last: last, first: first });
   });
+  // "Review what is due first": only real reviews, nothing added to fill up.
+  if (o.dueOnly) cands = cands.filter(function(c) { return c.due; });
   cands.sort(function(a, b) {
     if (a.doneToday !== b.doneToday) return a.doneToday ? 1 : -1;
     if (a.tier !== b.tier) return a.tier - b.tier;

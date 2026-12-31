@@ -57,7 +57,9 @@ export default function StreakDetails({ data, onClose }: { data: HabitData; onCl
   var look = dayLook(st, !!(info && info.partial));
   var dayTitle = picked > h.today ? (vacationOn(l, picked) ? 'Planned break' : 'Not here yet')
     : st === 'legacy' ? 'Study day (counted by the earlier rule)'
-    : st === 'done' ? 'Study day' : st === 'protected' ? 'Protected by a Freeze' : st === 'rest' ? 'Rest day'
+    : st === 'done' ? (info && info.why === 'plan' ? 'Study day: the day\u2019s plan was finished'
+        : info && info.why === 'earlier' ? 'Study day: counted by the earlier rule, on the day the update arrived'
+        : info && info.why === 'kept' ? 'Study day: kept when a course was reset' : 'Study day') : st === 'protected' ? 'Protected by a Freeze' : st === 'rest' ? 'Rest day'
     : st === 'vacation' ? 'Break' : st === 'missed' ? 'No study: a streak ended here'
     : st === 'today' ? (info && info.partial ? 'Today: started, not yet secured' : 'Today: not yet') 
     : info && info.partial ? 'Some practice, below the streak line'
