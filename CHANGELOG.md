@@ -11,7 +11,9 @@ Các thay đổi nhỏ kiểu typo, comment, format không cần ghi.
 
 ---
 
-## 2026-12-31 — Vòng hoàn thiện cuối trước 14 ngày dùng thật (chưa phát hành, nhánh `final-polish`)
+## 2026-12-31 — Vòng hoàn thiện cuối trước 14 ngày dùng thật (phát hành 2026-12-31, từ nhánh `final-polish`)
+
+PM duyệt phát hành 2026-12-31. Điểm quay lại an toàn nếu cần: `0989515` (bản trước đó).
 
 Theo bản đánh giá UI/UX vòng cuối (12 nhận xét). Sửa 3 lỗi ưu tiên cao và
 1 điểm ở trang Today; các nhận xét còn lại giữ nguyên hoặc hoãn có lý do.
